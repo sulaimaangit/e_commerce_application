@@ -56,7 +56,7 @@ public class ProductServiceImpl implements ProductService {
         product.setDescription(request.description().trim());
         product.setPrice(request.price());
         product.setStockQuantity(request.stockQuantity());
-        product.setCategory(request.category().trim());
+        product.setBrand(request.brand().trim());
         product.setSubCategory(request.subCategory().trim());
     }
 }

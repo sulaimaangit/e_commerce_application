@@ -8,8 +8,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+
 import java.math.BigDecimal;
 import java.time.Instant;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -26,37 +28,37 @@ public class Product {
     @Column(nullable = false, length = 150)
     private String name;
 
+    @Column(nullable = false, length = 100)
+    private String brand;
+
+    @Column(nullable = false, length = 100)
+    private String subCategory;
+
     @Column(nullable = false, length = 2000)
     private String description;
-
-    @Column(nullable = false, precision = 12, scale = 2)
-    private BigDecimal price;
 
     @Column(nullable = false)
     private Integer stockQuantity;
 
-    @Column(nullable = false, length = 100)
-    private String category;
-
-    @Column(nullable = false, length = 100)
-    private String subCategory;
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal price;
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
     @Column(nullable = false)
-    private Instant updatedAt;
+    private Instant lastModifiedDate;
 
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
         createdAt = now;
-        updatedAt = now;
+        lastModifiedDate = now;
     }
 
     @PreUpdate
     void onUpdate() {
-        updatedAt = Instant.now();
+        lastModifiedDate = Instant.now();
     }
 
 }

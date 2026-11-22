@@ -12,6 +12,6 @@ public record ProductRequest(
         @NotBlank @Size(max = 2000) String description,
         @NotNull @DecimalMin(value = "0.00", inclusive = false) BigDecimal price,
         @NotNull @PositiveOrZero Integer stockQuantity,
-        @NotBlank @Size(max = 100) String category,
+        @NotBlank @Size(max = 100) String brand,
         @NotBlank @Size(max = 100) String subCategory
 ) { }
