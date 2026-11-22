@@ -10,9 +10,13 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import lombok.Getter;
+import lombok.Setter;
 
 @Entity
 @Table(name = "products")
+@Getter
+@Setter
 public class Product {
 
     @Id
@@ -34,6 +38,9 @@ public class Product {
     @Column(nullable = false, length = 100)
     private String category;
 
+    @Column(nullable = false, length = 100)
+    private String subCategory;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -52,17 +59,4 @@ public class Product {
         updatedAt = Instant.now();
     }
 
-    public Long getId() { return id; }
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-    public String getDescription() { return description; }
-    public void setDescription(String description) { this.description = description; }
-    public BigDecimal getPrice() { return price; }
-    public void setPrice(BigDecimal price) { this.price = price; }
-    public Integer getStockQuantity() { return stockQuantity; }
-    public void setStockQuantity(Integer stockQuantity) { this.stockQuantity = stockQuantity; }
-    public String getCategory() { return category; }
-    public void setCategory(String category) { this.category = category; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
 }

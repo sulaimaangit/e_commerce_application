@@ -13,9 +13,13 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.Getter;
+import lombok.Setter;
 
 @Entity
 @Table(name = "sales")
+@Getter
+@Setter
 public class Sales {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -32,13 +36,4 @@ public class Sales {
 
     @PrePersist void onCreate() { createdAt = Instant.now(); }
     public void addItem(SalesItem item) { items.add(item); item.setSales(this); }
-    public Long getId() { return id; }
-    public Long getCustomerId() { return customerId; }
-    public void setCustomerId(Long customerId) { this.customerId = customerId; }
-    public BigDecimal getTotalAmount() { return totalAmount; }
-    public void setTotalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; }
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
-    public Instant getCreatedAt() { return createdAt; }
-    public List<SalesItem> getItems() { return items; }
 }

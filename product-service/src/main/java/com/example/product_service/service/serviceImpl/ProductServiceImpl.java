@@ -1,8 +1,5 @@
 package com.example.product_service.service.serviceImpl;
 
-import org.springframework.beans.factory.annotation.Autowired;
-
-
 import com.example.product_service.dto.ProductRequest;
 import com.example.product_service.entity.Product;
 import com.example.product_service.repository.ProductRepository;
@@ -12,16 +9,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @Transactional
+@RequiredArgsConstructor
 public class ProductServiceImpl implements ProductService {
 
     private final ProductRepository productRepository;
-    @Autowired
-    public ProductServiceImpl(ProductRepository productRepository) {
-        this.productRepository = productRepository;
-    }
 
     @Transactional(readOnly = true)
     @Override
@@ -62,5 +57,6 @@ public class ProductServiceImpl implements ProductService {
         product.setPrice(request.price());
         product.setStockQuantity(request.stockQuantity());
         product.setCategory(request.category().trim());
+        product.setSubCategory(request.subCategory().trim());
     }
 }
