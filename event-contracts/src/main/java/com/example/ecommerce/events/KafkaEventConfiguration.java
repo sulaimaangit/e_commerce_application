@@ -13,7 +13,8 @@ import org.springframework.util.backoff.FixedBackOff;
 
 @Configuration
 public class KafkaEventConfiguration {
-    @Bean NewTopics sagaTopics() {
+    @Bean
+    NewTopics sagaTopics() {
         return new NewTopics(
                 topic(EventTopics.ORDER_EVENTS), topic(EventTopics.INVENTORY_EVENTS), topic(EventTopics.PAYMENT_EVENTS),
                 topic(EventTopics.PRODUCT_EVENTS),
@@ -21,7 +22,8 @@ public class KafkaEventConfiguration {
                 topic(EventTopics.PAYMENT_EVENTS + ".DLT"), topic(EventTopics.PRODUCT_EVENTS + ".DLT"));
     }
 
-    @Bean CommonErrorHandler kafkaEventErrorHandler(KafkaTemplate<?, ?> kafkaTemplate) {
+    @Bean
+    CommonErrorHandler kafkaEventErrorHandler(KafkaTemplate<?, ?> kafkaTemplate) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate,
                 (record, exception) -> new TopicPartition(record.topic() + ".DLT", record.partition()));
         return new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3L));

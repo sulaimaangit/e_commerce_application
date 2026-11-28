@@ -90,7 +90,7 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(OrderStatus.CANCELLED);
         CustomerOrder saved = orderRepository.save(order);
         eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, paymentId));
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED"));
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED", ownerEmail));
         return saved;
     }
 
@@ -110,7 +110,7 @@ public class OrderServiceImpl implements OrderService {
         }
         order.setStatus(newStatus);
         CustomerOrder saved = orderRepository.save(order);
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, newStatus.name()));
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, newStatus.name(), order.getOwnerEmail()));
         return saved;
     }
 
@@ -131,7 +131,7 @@ public class OrderServiceImpl implements OrderService {
         if (order.getStatus() == OrderStatus.PENDING) {
             order.setStatus(OrderStatus.CANCELLED);
             orderRepository.save(order);
-            eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED"));
+            eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED", order.getOwnerEmail()));
         }
     }
 
@@ -159,7 +159,7 @@ public class OrderServiceImpl implements OrderService {
             order.setStatus(OrderStatus.CANCELLED);
             orderRepository.save(order);
             eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, null));
-            eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED"));
+            eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED", order.getOwnerEmail()));
         }
     }
 
@@ -176,7 +176,7 @@ public class OrderServiceImpl implements OrderService {
         if (order.getStatus() != OrderStatus.PENDING || !java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
         order.setStatus(OrderStatus.CONFIRMED);
         orderRepository.save(order);
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CONFIRMED"));
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CONFIRMED", order.getOwnerEmail()));
     }
 
     @Override
@@ -186,7 +186,7 @@ public class OrderServiceImpl implements OrderService {
         if (order.getStatus() != OrderStatus.PENDING || !java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
         order.setStatus(OrderStatus.CANCELLED);
         orderRepository.save(order);
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED"));
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED", order.getOwnerEmail()));
     }
 
     private PreparedOrder prepare(OrderCreateRequest request) {

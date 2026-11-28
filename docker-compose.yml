@@ -260,6 +260,22 @@
       kafka:
         condition: service_healthy
 
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    environment:
+      SERVER_PORT: 8089
+      EUREKA_URL: http://registry-service:8761/eureka/
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "18089:8089"
+    depends_on:
+      registry-service:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+
   sales-service:
     build:
       context: .

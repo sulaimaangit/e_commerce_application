@@ -1,0 +1,13 @@
+dependencies {
+    implementation project(':event-contracts')
+    implementation libs.spring.boot.kafka
+    implementation libs.spring.boot.webmvc
+    implementation libs.spring.boot.actuator
+    implementation libs.spring.cloud.eureka.client
+    implementation libs.springdoc.webmvc
+
+    testImplementation libs.spring.boot.test
+    testImplementation libs.spring.boot.webmvc.test
+    testImplementation libs.spring.kafka.test
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
