@@ -10,6 +10,8 @@ import com.example.order_service.client.InventoryClient;
 import com.example.order_service.client.InventoryOperationResponse;
 import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
+import com.example.order_service.client.PaymentClient;
+import com.example.order_service.client.PaymentIntentResponse;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,11 +49,13 @@ class OrderServiceIntegrationTest {
     static class ClientMocks {
         @Bean @Primary ProductCatalogClient productCatalogClient() { return mock(ProductCatalogClient.class); }
         @Bean @Primary InventoryClient inventoryClient() { return mock(InventoryClient.class); }
+        @Bean @Primary PaymentClient paymentClient() { return mock(PaymentClient.class); }
     }
 
     @Autowired MockMvc mockMvc;
     @Autowired ProductCatalogClient productCatalogClient;
     @Autowired InventoryClient inventoryClient;
+    @Autowired PaymentClient paymentClient;
 
     @Test
     @WithMockUser(username = "buyer@example.com")
@@ -59,11 +63,13 @@ class OrderServiceIntegrationTest {
         when(productCatalogClient.findById(77L)).thenReturn(new ProductDetails(77L, "Book", "Description",
                 new BigDecimal("8.25"), 10, "Publisher", "Books", "Fiction", null));
         when(inventoryClient.reserve(any())).thenReturn(new InventoryOperationResponse(1L, "RESERVED"));
+        when(paymentClient.createIntent(any())).thenReturn(new PaymentIntentResponse(5L, 1L,
+                "REQUIRES_PAYMENT", "pi_test_1", "secret_1"));
         String request = """
                 {"items":[{"productId":77,"quantity":2}]}
                 """;
         mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON).content(request))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.totalAmount").value(16.50))
                 .andExpect(jsonPath("$.items[0].unitPrice").value(8.25));

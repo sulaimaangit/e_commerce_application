@@ -4,3 +4,4 @@ CREATE DATABASE "CustomerProfiles";
 CREATE DATABASE "Sales";
 CREATE DATABASE "Inventory";
 CREATE DATABASE "Orders";
+CREATE DATABASE "Payments";

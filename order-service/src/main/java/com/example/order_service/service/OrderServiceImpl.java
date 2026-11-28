@@ -5,6 +5,8 @@ import com.example.order_service.client.InventoryReservationLine;
 import com.example.order_service.client.InventoryReservationRequest;
 import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
+import com.example.order_service.client.PaymentClient;
+import com.example.order_service.client.PaymentIntentRequest;
 import com.example.order_service.dto.OrderCreateRequest;
 import com.example.order_service.dto.OrderItemRequest;
 import com.example.order_service.entity.CustomerOrder;
@@ -32,6 +34,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
     private final ProductCatalogClient productCatalogClient;
     private final InventoryClient inventoryClient;
+    private final PaymentClient paymentClient;
 
     @Override
     public CustomerOrder create(String ownerEmail, OrderCreateRequest request) {
@@ -43,12 +46,18 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder saved = orderRepository.saveAndFlush(order);
         try {
             inventoryClient.reserve(reservationRequest(saved.getId(), prepared));
+            var payment = paymentClient.createIntent(new PaymentIntentRequest(saved.getId(), ownerEmail,
+                    saved.getTotalAmount(), "USD", "order-" + saved.getId() + "-attempt-1"));
+            saved.setPaymentIntentId(payment.gatewayIntentId());
+            saved.setPaymentClientSecret(payment.clientSecret());
+            saved.setPaymentRecordId(payment.id());
+            return orderRepository.save(saved);
         } catch (RestClientException exception) {
+            try { inventoryClient.release(saved.getId()); } catch (RestClientException ignored) { }
             saved.setStatus(OrderStatus.CANCELLED);
             orderRepository.save(saved);
-            throw remoteFailure(exception, "Inventory reservation failed");
+            throw remoteFailure(exception, "Inventory reservation or payment intent creation failed");
         }
-        return saved;
     }
 
     @Override
@@ -69,6 +78,9 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder order = getMine(ownerEmail, id);
         requireEditable(order);
         PreparedOrder prepared = prepare(request);
+        boolean previouslyConfirmed = order.getStatus() == OrderStatus.CONFIRMED;
+        if (previouslyConfirmed) paymentClient.refund(order.getId());
+        else if (order.getPaymentRecordId() != null) paymentClient.cancel(order.getPaymentRecordId());
         try {
             inventoryClient.reserve(reservationRequest(order.getId(), prepared));
         } catch (RestClientException exception) {
@@ -77,7 +89,25 @@ public class OrderServiceImpl implements OrderService {
         order.getItems().clear();
         applyItems(order, prepared);
         order.setTotalAmount(prepared.total());
-        return orderRepository.save(order);
+        if (previouslyConfirmed) order.setStatus(OrderStatus.PENDING);
+        order.setPaymentIntentId(null);
+        order.setPaymentClientSecret(null);
+        order.setPaymentRecordId(null);
+        CustomerOrder saved = orderRepository.saveAndFlush(order);
+        try {
+            String idempotencyKey = "order-" + id + "-edit-" + saved.getUpdatedAt().toEpochMilli();
+            var payment = paymentClient.createIntent(new PaymentIntentRequest(id, ownerEmail, saved.getTotalAmount(),
+                    "USD", idempotencyKey));
+            saved.setPaymentIntentId(payment.gatewayIntentId());
+            saved.setPaymentClientSecret(payment.clientSecret());
+            saved.setPaymentRecordId(payment.id());
+            return orderRepository.save(saved);
+        } catch (RestClientException exception) {
+            try { inventoryClient.release(id); } catch (RestClientException ignored) { }
+            saved.setStatus(OrderStatus.CANCELLED);
+            orderRepository.save(saved);
+            throw remoteFailure(exception, "Payment intent update failed");
+        }
     }
 
     @Override
@@ -85,6 +115,8 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder order = getMine(ownerEmail, id);
         requireEditable(order);
         try {
+            if (order.getStatus() == OrderStatus.CONFIRMED) paymentClient.refund(order.getId());
+            else if (order.getPaymentRecordId() != null) paymentClient.cancel(order.getPaymentRecordId());
             inventoryClient.release(order.getId());
         } catch (RestClientException exception) {
             throw remoteFailure(exception, "Inventory release failed");
@@ -103,17 +135,30 @@ public class OrderServiceImpl implements OrderService {
     public CustomerOrder updateStatus(Long id, OrderStatus newStatus) {
         CustomerOrder order = orderRepository.findWithItemsById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-        if (order.getStatus() == OrderStatus.PENDING && newStatus == OrderStatus.CONFIRMED) {
-            try {
-                inventoryClient.commit(order.getId());
-            } catch (RestClientException exception) {
-                throw remoteFailure(exception, "Inventory commit failed");
-            }
-        } else if (!isNext(order.getStatus(), newStatus)) {
+        if (!isNext(order.getStatus(), newStatus)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Invalid order status transition: " + order.getStatus() + " to " + newStatus);
         }
         order.setStatus(newStatus);
+        return orderRepository.save(order);
+    }
+
+    @Override
+    public CustomerOrder applyPaymentResult(Long id, boolean succeeded, Long paymentId) {
+        CustomerOrder order = orderRepository.findWithItemsById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (succeeded && order.getStatus() == OrderStatus.CONFIRMED) return order;
+        if (!succeeded && order.getStatus() == OrderStatus.CANCELLED) return order;
+        if (order.getStatus() != OrderStatus.PENDING || !java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment result does not match a pending order");
+        }
+        try {
+            if (succeeded) inventoryClient.commit(id);
+            else inventoryClient.release(id);
+        } catch (RestClientException exception) {
+            throw remoteFailure(exception, "Inventory payment settlement failed");
+        }
+        order.setStatus(succeeded ? OrderStatus.CONFIRMED : OrderStatus.CANCELLED);
         return orderRepository.save(order);
     }
 

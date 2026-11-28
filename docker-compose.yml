@@ -37,7 +37,9 @@
         psql -h postgres -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'Inventory'" | grep -q 1
         || createdb -h postgres -U postgres Inventory;
         psql -h postgres -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'Orders'" | grep -q 1
-        || createdb -h postgres -U postgres Orders
+        || createdb -h postgres -U postgres Orders;
+        psql -h postgres -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'Payments'" | grep -q 1
+        || createdb -h postgres -U postgres Payments
     depends_on:
       postgres:
         condition: service_healthy
@@ -196,6 +198,31 @@
       product-service:
         condition: service_started
       inventory-service:
+        condition: service_started
+      payment-service:
+        condition: service_started
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
+    environment:
+      SERVER_PORT: 8088
+      DB_URL: jdbc:postgresql://postgres:5432/Payments
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgre123
+      DB_DRIVER: org.postgresql.Driver
+      EUREKA_URL: http://registry-service:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:-VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-stub}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    ports:
+      - "18088:8088"
+    depends_on:
+      order-db-init:
+        condition: service_completed_successfully
+      registry-service:
         condition: service_started
 
   sales-service:

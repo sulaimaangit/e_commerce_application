@@ -1,2 +1,2 @@
 rootProject.name = 'e-commerce'
-include 'product-service', 'sales-service', 'auth-service', 'user-service', 'cart-service', 'inventory-service', 'order-service', 'gateway-service', 'registry-service'
+include 'product-service', 'sales-service', 'auth-service', 'user-service', 'cart-service', 'inventory-service', 'order-service', 'payment-service', 'gateway-service', 'registry-service'

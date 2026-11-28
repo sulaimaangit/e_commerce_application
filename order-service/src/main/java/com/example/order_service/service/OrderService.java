@@ -14,4 +14,5 @@ public interface OrderService {
     CustomerOrder cancel(String ownerEmail, Long id);
     Page<CustomerOrder> listAll(Pageable pageable);
     CustomerOrder updateStatus(Long id, OrderStatus newStatus);
+    CustomerOrder applyPaymentResult(Long id, boolean succeeded, Long paymentId);
 }

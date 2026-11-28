@@ -37,6 +37,15 @@ public class CustomerOrder {
     @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
 
+    @Column(name = "payment_intent_id", length = 100)
+    private String paymentIntentId;
+
+    @Column(name = "payment_record_id")
+    private Long paymentRecordId;
+
+    @Column(name = "payment_client_secret", length = 255)
+    private String paymentClientSecret;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> items = new ArrayList<>();
 

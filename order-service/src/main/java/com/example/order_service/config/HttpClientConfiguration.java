@@ -2,6 +2,7 @@ package com.example.order_service.config;
 
 import com.example.order_service.client.InventoryClient;
 import com.example.order_service.client.ProductCatalogClient;
+import com.example.order_service.client.PaymentClient;
 import com.example.order_service.security.ServiceJwtProvider;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -32,6 +33,18 @@ public class HttpClientConfiguration {
         RestClient client = restClientBuilder.clone().baseUrl("http://product-service").build();
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client)).build()
                 .createClient(ProductCatalogClient.class);
+    }
+
+    @Bean
+    PaymentClient paymentClient(@Qualifier("loadBalancedRestClientBuilder") RestClient.Builder restClientBuilder,
+            ServiceJwtProvider jwtProvider) {
+        RestClient client = restClientBuilder.clone().baseUrl("http://payment-service")
+                .requestInterceptor((request, body, execution) -> {
+                    request.getHeaders().set(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.inventoryToken());
+                    return execution.execute(request, body);
+                }).build();
+        return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client)).build()
+                .createClient(PaymentClient.class);
     }
 
     @Bean
