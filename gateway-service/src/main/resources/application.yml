@@ -31,10 +31,18 @@ spring:
               uri: lb://order-service
               predicates:
                 - Path=/api/orders,/api/orders/**,/api/admin/orders,/api/admin/orders/**
+            - id: inventory-service
+              uri: lb://inventory-service
+              predicates:
+                - Path=/api/inventory,/api/inventory/**
             - id: payment-service
               uri: lb://payment-service
               predicates:
                 - Path=/api/payments,/api/payments/**
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/notifications,/api/notifications/**
           globalcors:
             cors-configurations:
               '[/**]':

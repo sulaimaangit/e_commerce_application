@@ -1,0 +1,161 @@
+{
+  "info": {
+    "name": "E-commerce Microservices API",
+    "description": "Phase 1-8 API smoke collection. Requests use the API Gateway. Register a buyer and login as the bootstrap admin before running secured requests. Order and inventory updates are asynchronous through Kafka.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "userEmail", "value": "" },
+    { "key": "userPassword", "value": "BuyerPass123!" },
+    { "key": "adminEmail", "value": "admin@example.com" },
+    { "key": "adminPassword", "value": "admin12345" },
+    { "key": "token", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "productId", "value": "1" },
+    { "key": "orderId", "value": "1" },
+    { "key": "addressId", "value": "1" },
+    { "key": "paymentIntentId", "value": "" },
+    { "key": "stripeSignature", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Gateway health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health" }
+        },
+        {
+          "name": "Notification capabilities",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/notifications/capabilities"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register buyer",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["if (!pm.collectionVariables.get('userEmail')) {", "  pm.collectionVariables.set('userEmail', `buyer-${Date.now()}@example.com`);", "}"] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created buyer', () => pm.response.to.have.status(201));", "const body = pm.response.json();", "pm.collectionVariables.set('token', body.token);", "pm.collectionVariables.set('refreshToken', body.refreshToken);"] } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Sample Buyer\",\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "Login buyer",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('login succeeded', () => pm.response.to.have.status(200));", "const body = pm.response.json();", "pm.collectionVariables.set('token', body.token);", "pm.collectionVariables.set('refreshToken', body.refreshToken);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Login admin",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('admin login succeeded', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('adminToken', pm.response.json().token);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Current buyer",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/auth/me" }
+        },
+        {
+          "name": "Refresh buyer token",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refresh succeeded', () => pm.response.to.have.status(200));", "const body = pm.response.json();", "pm.collectionVariables.set('token', body.token);", "pm.collectionVariables.set('refreshToken', body.refreshToken);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/auth/refresh"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catalog",
+      "item": [
+        { "name": "Search products", "request": { "method": "GET", "url": "{{baseUrl}}/api/products?search=mug&page=0&size=20&sortBy=name&direction=asc" } },
+        {
+          "name": "Create product (admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('product created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('productId', pm.response.json().id);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Demo Mug {{$timestamp}}\",\n  \"description\": \"Postman smoke test product\",\n  \"price\": 12.50,\n  \"stockQuantity\": 25,\n  \"brand\": \"Demo\",\n  \"category\": \"Kitchen\",\n  \"subCategory\": \"Drinkware\",\n  \"imageUrl\": \"https://example.com/mug.png\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/products"
+          }
+        },
+        { "name": "Get product", "request": { "method": "GET", "url": "{{baseUrl}}/api/products/{{productId}}" } }
+      ]
+    },
+    {
+      "name": "Customer",
+      "item": [
+        { "name": "Get profile", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/users/me" } },
+        { "name": "Save profile", "request": { "method": "PUT", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"displayName\": \"Sample Buyer\",\n  \"phone\": \"+1 555 0100\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/users/me" } },
+        {
+          "name": "Create address",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["if (pm.response.code === 201) pm.collectionVariables.set('addressId', pm.response.json().id);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"label\": \"Home\",\n  \"recipientName\": \"Sample Buyer\",\n  \"line1\": \"1 Main Street\",\n  \"line2\": \"Apt 2\",\n  \"city\": \"Springfield\",\n  \"state\": \"CA\",\n  \"postalCode\": \"90210\",\n  \"country\": \"US\",\n  \"phone\": \"+1 555 0100\",\n  \"defaultAddress\": true\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/users/me/addresses" }
+        },
+        { "name": "List addresses", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/users/me/addresses" } },
+        { "name": "Delete address", "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/users/me/addresses/{{addressId}}" } }
+      ]
+    },
+    {
+      "name": "Cart",
+      "item": [
+        { "name": "Add item", "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"productId\": {{productId}},\n  \"quantity\": 2\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/cart/items" } },
+        { "name": "Get cart", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/cart" } },
+        { "name": "Clear cart", "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/cart" } }
+      ]
+    },
+    {
+      "name": "Inventory",
+      "item": [
+        { "name": "Get stock (buyer)", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/inventory/stock/{{productId}}" } }
+      ]
+    },
+    {
+      "name": "Orders",
+      "item": [
+        {
+          "name": "Create order (buyer)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('order accepted', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('orderId', pm.response.json().id);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"items\": [\n    { \"productId\": {{productId}}, \"quantity\": 2 }\n  ]\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/orders" }
+        },
+        { "name": "Get my order (buyer)", "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["if (pm.response.code === 200) {", "  const intentId = pm.response.json().paymentIntentId;", "  if (intentId) pm.collectionVariables.set('paymentIntentId', intentId);", "}"] } }], "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/orders/{{orderId}}" } },
+        { "name": "Cancel my order (buyer)", "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/orders/{{orderId}}/cancel" } },
+        { "name": "List all orders (admin)", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/admin/orders?page=0&size=20" } },
+        { "name": "Mark order packed (admin)", "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"status\": \"PACKED\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/admin/orders/{{orderId}}/status" } },
+        { "name": "Mark order shipped (admin)", "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"status\": \"SHIPPED\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/admin/orders/{{orderId}}/status" } },
+        { "name": "Mark order delivered (admin)", "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"status\": \"DELIVERED\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/admin/orders/{{orderId}}/status" } }
+      ]
+    },
+    {
+      "name": "Payments",
+      "item": [
+        { "name": "Get payment for my order", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/payments/orders/{{orderId}}" } },
+        { "name": "Stripe webhook (requires valid Stripe-Signature)", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Stripe-Signature", "value": "{{stripeSignature}}" }], "body": { "mode": "raw", "raw": "{\n  \"id\": \"evt_replace_with_real_event_id\",\n  \"type\": \"payment_intent.succeeded\",\n  \"data\": { \"object\": { \"id\": \"{{paymentIntentId}}\" } }\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/payments/webhooks/stripe" }, "description": "A hand-written signature will be rejected. Use Stripe CLI with its whsec_ secret and complete a real test PaymentIntent; the CLI forwards the correctly signed event to this URL." }
+      ]
+    }
+  ]
+}

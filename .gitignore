@@ -47,3 +47,4 @@ README
 README.*
 **/README
 **/README.*
+!/README.md
