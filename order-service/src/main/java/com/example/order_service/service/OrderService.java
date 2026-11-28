@@ -14,5 +14,11 @@ public interface OrderService {
     CustomerOrder cancel(String ownerEmail, Long id);
     Page<CustomerOrder> listAll(Pageable pageable);
     CustomerOrder updateStatus(Long id, OrderStatus newStatus);
-    CustomerOrder applyPaymentResult(Long id, boolean succeeded, Long paymentId);
+    void inventoryReserved(Long orderId);
+    void inventoryReservationFailed(Long orderId, String reason);
+    void paymentIntentCreated(Long orderId, Long paymentId, String idempotencyKey,
+            String gatewayIntentId, String clientSecret);
+    void paymentIntentFailed(Long orderId, String reason);
+    void paymentSucceeded(Long orderId, Long paymentId);
+    void paymentFailed(Long orderId, Long paymentId);
 }

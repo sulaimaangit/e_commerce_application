@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.ecommerce.events.EventPublisher;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -18,10 +19,17 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-@SpringBootTest(properties = "eureka.client.enabled=false")
+@SpringBootTest(properties = {"eureka.client.enabled=false", "spring.kafka.listener.auto-startup=false",
+        "spring.kafka.admin.auto-create=false"})
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 class ProductServiceIntegrationTest {
+    @org.springframework.boot.test.context.TestConfiguration
+    static class EventMocks {
+        @org.springframework.context.annotation.Bean(name = "mockEventPublisher")
+        @org.springframework.context.annotation.Primary
+        EventPublisher eventPublisher() { return org.mockito.Mockito.mock(EventPublisher.class); }
+    }
     @Container
     static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 

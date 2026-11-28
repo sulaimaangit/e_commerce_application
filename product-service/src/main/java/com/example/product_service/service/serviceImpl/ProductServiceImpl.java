@@ -6,6 +6,9 @@ import com.example.product_service.entity.Product;
 import com.example.product_service.repository.CategoryRepository;
 import com.example.product_service.repository.ProductRepository;
 import com.example.product_service.service.ProductService;
+import com.example.ecommerce.events.EventPublisher;
+import com.example.ecommerce.events.EventTopics;
+import com.example.ecommerce.events.SagaEvents;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -21,6 +24,7 @@ public class ProductServiceImpl implements ProductService {
 
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
+    private final EventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     @Override
@@ -40,7 +44,10 @@ public class ProductServiceImpl implements ProductService {
     public Product create(ProductRequest request) {
         Product product = new Product();
         apply(product, request);
-        return productRepository.save(product);
+        Product saved = productRepository.save(product);
+        eventPublisher.publish(EventTopics.PRODUCT_EVENTS, saved.getId(),
+                new SagaEvents.ProductCreated(saved.getId(), saved.getStockQuantity()));
+        return saved;
     }
 
     @Override

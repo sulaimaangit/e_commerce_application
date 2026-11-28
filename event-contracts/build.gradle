@@ -1,0 +1,13 @@
+plugins {
+    id 'java-library'
+}
+
+tasks.named('bootJar') { enabled = false }
+tasks.named('jar') { enabled = true }
+
+dependencies {
+    api libs.spring.boot.kafka
+    implementation libs.spring.boot.webmvc
+    testImplementation libs.spring.kafka.test
+    testImplementation libs.spring.boot.test
+}

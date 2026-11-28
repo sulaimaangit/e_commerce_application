@@ -30,6 +30,9 @@ spring-boot-security-test = { module = "org.springframework.boot:spring-boot-sta
 spring-boot-validation-test = { module = "org.springframework.boot:spring-boot-starter-validation-test" }
 spring-boot-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 spring-boot-actuator-test = { module = "org.springframework.boot:spring-boot-starter-actuator-test" }
+spring-kafka = { module = "org.springframework.kafka:spring-kafka" }
+spring-boot-kafka = { module = "org.springframework.boot:spring-boot-starter-kafka" }
+spring-kafka-test = { module = "org.springframework.kafka:spring-kafka-test" }
 spring-cloud-eureka-client = { module = "org.springframework.cloud:spring-cloud-starter-netflix-eureka-client" }
 spring-cloud-eureka-server = { module = "org.springframework.cloud:spring-cloud-starter-netflix-eureka-server" }
 spring-cloud-gateway-webflux = { module = "org.springframework.cloud:spring-cloud-starter-gateway-server-webflux" }

@@ -7,8 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.payment_service.client.GatewayIntent;
-import com.example.payment_service.client.OrderPaymentClient;
 import com.example.payment_service.client.PaymentGateway;
+import com.example.ecommerce.events.EventPublisher;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +26,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-@SpringBootTest(properties = "eureka.client.enabled=false")
+@SpringBootTest(properties = {"eureka.client.enabled=false", "spring.kafka.listener.auto-startup=false",
+        "spring.kafka.admin.auto-create=false"})
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 class PaymentServiceIntegrationTest {
@@ -39,7 +40,7 @@ class PaymentServiceIntegrationTest {
     }
     @TestConfiguration static class Mocks {
         @Bean @Primary PaymentGateway gateway() { return mock(PaymentGateway.class); }
-        @Bean @Primary OrderPaymentClient orders() { return mock(OrderPaymentClient.class); }
+        @Bean(name = "mockEventPublisher") @Primary EventPublisher events() { return mock(EventPublisher.class); }
     }
     @Autowired MockMvc mvc;
     @Autowired PaymentGateway gateway;

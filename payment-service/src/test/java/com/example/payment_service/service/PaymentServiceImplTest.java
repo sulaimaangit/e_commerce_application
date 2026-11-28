@@ -7,8 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.payment_service.client.GatewayIntent;
-import com.example.payment_service.client.OrderPaymentClient;
 import com.example.payment_service.client.PaymentGateway;
+import com.example.ecommerce.events.EventPublisher;
 import com.example.payment_service.dto.PaymentCreateRequest;
 import com.example.payment_service.entity.Payment;
 import com.example.payment_service.entity.PaymentStatus;
@@ -25,9 +25,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceImplTest {
     @Mock PaymentRepository payments;
-    @Mock PaymentWebhookEventRepository events;
+    @Mock PaymentWebhookEventRepository webhookEvents;
     @Mock PaymentGateway gateway;
-    @Mock OrderPaymentClient orders;
+    @Mock EventPublisher eventPublisher;
     @Mock StripeWebhookVerifier verifier;
     @InjectMocks PaymentServiceImpl service;
 
@@ -52,6 +52,6 @@ class PaymentServiceImplTest {
         when(payments.findByIdempotencyKey(request.idempotencyKey())).thenReturn(Optional.of(existing));
         assertThat(service.createIntent(request).gatewayIntentId()).isEqualTo("pi_test_15");
         verify(gateway).createIntent(15L, request.amount(), "USD", request.idempotencyKey());
-        verify(orders, never()).applyResult(any(), any(Boolean.class), any());
+        verify(eventPublisher, never()).publish(any(), any(), any());
     }
 }

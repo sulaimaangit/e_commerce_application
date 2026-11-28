@@ -56,6 +56,19 @@ public class InventoryServiceImpl implements InventoryService {
     }
 
     @Override
+    public StockResponse initializeStock(Long productId, int onHand) {
+        if (onHand < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stock cannot be negative");
+        InventoryStock stock = stockRepository.findForUpdate(productId).orElseGet(() -> {
+            InventoryStock created = new InventoryStock();
+            created.setProductId(productId);
+            created.setOnHand(onHand);
+            created.setReserved(0);
+            return stockRepository.save(created);
+        });
+        return StockResponse.from(stock);
+    }
+
+    @Override
     public ReservationResponse reserve(ReservationRequest request) {
         Map<Long, Integer> requested = aggregate(request.items());
         InventoryReservation reservation = reservationRepository.findByOrderIdForUpdate(request.orderId()).orElse(null);

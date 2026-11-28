@@ -1,4 +1,6 @@
 dependencies {
+    implementation project(':event-contracts')
+    implementation libs.spring.boot.kafka
     implementation libs.spring.boot.data.jpa
     implementation libs.spring.boot.validation
     implementation libs.spring.boot.webmvc
@@ -21,6 +23,7 @@ dependencies {
     testImplementation libs.spring.boot.validation.test
     testImplementation libs.spring.boot.webmvc.test
     testImplementation libs.spring.boot.security.test
+    testImplementation libs.spring.kafka.test
     testImplementation libs.testcontainers.junit
     testImplementation libs.testcontainers.postgresql
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

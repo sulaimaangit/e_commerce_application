@@ -43,6 +43,9 @@ public class CustomerOrder {
     @Column(name = "payment_record_id")
     private Long paymentRecordId;
 
+    @Column(name = "payment_attempt_key", length = 128)
+    private String paymentAttemptKey;
+
     @Column(name = "payment_client_secret", length = 255)
     private String paymentClientSecret;
 

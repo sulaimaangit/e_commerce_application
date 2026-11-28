@@ -6,12 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.example.order_service.client.InventoryClient;
-import com.example.order_service.client.InventoryOperationResponse;
 import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
-import com.example.order_service.client.PaymentClient;
-import com.example.order_service.client.PaymentIntentResponse;
+import com.example.ecommerce.events.EventPublisher;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,7 +27,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.mockito.Mockito.mock;
 
-@SpringBootTest(properties = "eureka.client.enabled=false")
+@SpringBootTest(properties = {"eureka.client.enabled=false", "spring.kafka.listener.auto-startup=false",
+        "spring.kafka.admin.auto-create=false"})
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 class OrderServiceIntegrationTest {
@@ -47,24 +45,20 @@ class OrderServiceIntegrationTest {
 
     @TestConfiguration
     static class ClientMocks {
-        @Bean @Primary ProductCatalogClient productCatalogClient() { return mock(ProductCatalogClient.class); }
-        @Bean @Primary InventoryClient inventoryClient() { return mock(InventoryClient.class); }
-        @Bean @Primary PaymentClient paymentClient() { return mock(PaymentClient.class); }
+        @Bean(name = "mockProductCatalogClient") @Primary
+        ProductCatalogClient productCatalogClient() { return mock(ProductCatalogClient.class); }
+        @Bean(name = "mockEventPublisher") @Primary
+        EventPublisher eventPublisher() { return mock(EventPublisher.class); }
     }
 
     @Autowired MockMvc mockMvc;
     @Autowired ProductCatalogClient productCatalogClient;
-    @Autowired InventoryClient inventoryClient;
-    @Autowired PaymentClient paymentClient;
 
     @Test
     @WithMockUser(username = "buyer@example.com")
     void orderIsStoredWithCatalogPriceAndInventoryIsReserved() throws Exception {
         when(productCatalogClient.findById(77L)).thenReturn(new ProductDetails(77L, "Book", "Description",
                 new BigDecimal("8.25"), 10, "Publisher", "Books", "Fiction", null));
-        when(inventoryClient.reserve(any())).thenReturn(new InventoryOperationResponse(1L, "RESERVED"));
-        when(paymentClient.createIntent(any())).thenReturn(new PaymentIntentResponse(5L, 1L,
-                "REQUIRES_PAYMENT", "pi_test_1", "secret_1"));
         String request = """
                 {"items":[{"productId":77,"quantity":2}]}
                 """;

@@ -11,6 +11,7 @@ import com.example.product_service.entity.Product;
 import com.example.product_service.repository.CategoryRepository;
 import com.example.product_service.repository.ProductRepository;
 import com.example.product_service.service.serviceImpl.ProductServiceImpl;
+import com.example.ecommerce.events.EventPublisher;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class ProductServiceImplTest {
     @Mock ProductRepository productRepository;
     @Mock CategoryRepository categoryRepository;
+    @Mock EventPublisher eventPublisher;
     @InjectMocks ProductServiceImpl productService;
 
     @Test
@@ -47,5 +49,6 @@ class ProductServiceImplTest {
         assertThat(captor.getValue().getCategory()).isEqualTo("Lighting");
         assertThat(captor.getValue().getImageUrl()).isEqualTo("https://cdn.example.com/lamp.png");
         assertThat(saved.getId()).isEqualTo(4L);
+        verify(eventPublisher).publish(any(), any(), any());
     }
 }

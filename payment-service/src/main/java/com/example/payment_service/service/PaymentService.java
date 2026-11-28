@@ -8,5 +8,6 @@ public interface PaymentService {
     PaymentResponse getForOwner(Long orderId, String ownerEmail);
     PaymentResponse refund(Long orderId);
     void cancel(Long paymentId);
+    void cancelOrRefund(Long paymentId);
     void handleWebhook(String payload, String signature);
 }

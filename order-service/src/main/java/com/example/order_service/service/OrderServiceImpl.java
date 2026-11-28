@@ -1,23 +1,22 @@
 package com.example.order_service.service;
 
-import com.example.order_service.client.InventoryClient;
-import com.example.order_service.client.InventoryReservationLine;
-import com.example.order_service.client.InventoryReservationRequest;
 import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
-import com.example.order_service.client.PaymentClient;
-import com.example.order_service.client.PaymentIntentRequest;
 import com.example.order_service.dto.OrderCreateRequest;
 import com.example.order_service.dto.OrderItemRequest;
 import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderItem;
 import com.example.order_service.entity.OrderStatus;
 import com.example.order_service.repository.OrderRepository;
+import com.example.ecommerce.events.EventPublisher;
+import com.example.ecommerce.events.EventTopics;
+import com.example.ecommerce.events.SagaEvents;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,8 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
     private final ProductCatalogClient productCatalogClient;
-    private final InventoryClient inventoryClient;
-    private final PaymentClient paymentClient;
+    private final EventPublisher eventPublisher;
 
     @Override
     public CustomerOrder create(String ownerEmail, OrderCreateRequest request) {
@@ -44,20 +42,11 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(OrderStatus.PENDING);
         applyItems(order, prepared);
         CustomerOrder saved = orderRepository.saveAndFlush(order);
-        try {
-            inventoryClient.reserve(reservationRequest(saved.getId(), prepared));
-            var payment = paymentClient.createIntent(new PaymentIntentRequest(saved.getId(), ownerEmail,
-                    saved.getTotalAmount(), "USD", "order-" + saved.getId() + "-attempt-1"));
-            saved.setPaymentIntentId(payment.gatewayIntentId());
-            saved.setPaymentClientSecret(payment.clientSecret());
-            saved.setPaymentRecordId(payment.id());
-            return orderRepository.save(saved);
-        } catch (RestClientException exception) {
-            try { inventoryClient.release(saved.getId()); } catch (RestClientException ignored) { }
-            saved.setStatus(OrderStatus.CANCELLED);
-            orderRepository.save(saved);
-            throw remoteFailure(exception, "Inventory reservation or payment intent creation failed");
-        }
+        saved.setPaymentAttemptKey("order-" + saved.getId() + "-attempt-1");
+        saved = orderRepository.save(saved);
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, saved.getId(), new SagaEvents.OrderPlaced(saved.getId(),
+                ownerEmail, saved.getTotalAmount(), "USD", saved.getPaymentAttemptKey(), eventItems(saved)));
+        return saved;
     }
 
     @Override
@@ -78,51 +67,31 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder order = getMine(ownerEmail, id);
         requireEditable(order);
         PreparedOrder prepared = prepare(request);
-        boolean previouslyConfirmed = order.getStatus() == OrderStatus.CONFIRMED;
-        if (previouslyConfirmed) paymentClient.refund(order.getId());
-        else if (order.getPaymentRecordId() != null) paymentClient.cancel(order.getPaymentRecordId());
-        try {
-            inventoryClient.reserve(reservationRequest(order.getId(), prepared));
-        } catch (RestClientException exception) {
-            throw remoteFailure(exception, "Inventory reservation update failed");
-        }
+        Long previousPaymentId = order.getPaymentRecordId();
         order.getItems().clear();
         applyItems(order, prepared);
         order.setTotalAmount(prepared.total());
-        if (previouslyConfirmed) order.setStatus(OrderStatus.PENDING);
+        order.setStatus(OrderStatus.PENDING);
         order.setPaymentIntentId(null);
         order.setPaymentClientSecret(null);
         order.setPaymentRecordId(null);
+        order.setPaymentAttemptKey("order-" + id + "-edit-" + UUID.randomUUID());
         CustomerOrder saved = orderRepository.saveAndFlush(order);
-        try {
-            String idempotencyKey = "order-" + id + "-edit-" + saved.getUpdatedAt().toEpochMilli();
-            var payment = paymentClient.createIntent(new PaymentIntentRequest(id, ownerEmail, saved.getTotalAmount(),
-                    "USD", idempotencyKey));
-            saved.setPaymentIntentId(payment.gatewayIntentId());
-            saved.setPaymentClientSecret(payment.clientSecret());
-            saved.setPaymentRecordId(payment.id());
-            return orderRepository.save(saved);
-        } catch (RestClientException exception) {
-            try { inventoryClient.release(id); } catch (RestClientException ignored) { }
-            saved.setStatus(OrderStatus.CANCELLED);
-            orderRepository.save(saved);
-            throw remoteFailure(exception, "Payment intent update failed");
-        }
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderUpdated(id, ownerEmail,
+                saved.getTotalAmount(), "USD", saved.getPaymentAttemptKey(), previousPaymentId, eventItems(saved)));
+        return saved;
     }
 
     @Override
     public CustomerOrder cancel(String ownerEmail, Long id) {
         CustomerOrder order = getMine(ownerEmail, id);
         requireEditable(order);
-        try {
-            if (order.getStatus() == OrderStatus.CONFIRMED) paymentClient.refund(order.getId());
-            else if (order.getPaymentRecordId() != null) paymentClient.cancel(order.getPaymentRecordId());
-            inventoryClient.release(order.getId());
-        } catch (RestClientException exception) {
-            throw remoteFailure(exception, "Inventory release failed");
-        }
+        Long paymentId = order.getPaymentRecordId();
         order.setStatus(OrderStatus.CANCELLED);
-        return orderRepository.save(order);
+        CustomerOrder saved = orderRepository.save(order);
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, paymentId));
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED"));
+        return saved;
     }
 
     @Override
@@ -140,26 +109,84 @@ public class OrderServiceImpl implements OrderService {
                     "Invalid order status transition: " + order.getStatus() + " to " + newStatus);
         }
         order.setStatus(newStatus);
-        return orderRepository.save(order);
+        CustomerOrder saved = orderRepository.save(order);
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, newStatus.name()));
+        return saved;
     }
 
     @Override
-    public CustomerOrder applyPaymentResult(Long id, boolean succeeded, Long paymentId) {
+    public void inventoryReserved(Long id) {
         CustomerOrder order = orderRepository.findWithItemsById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-        if (succeeded && order.getStatus() == OrderStatus.CONFIRMED) return order;
-        if (!succeeded && order.getStatus() == OrderStatus.CANCELLED) return order;
-        if (order.getStatus() != OrderStatus.PENDING || !java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment result does not match a pending order");
+        if (order.getStatus() == OrderStatus.PENDING && order.getPaymentIntentId() == null) {
+            eventPublisher.publish(EventTopics.PAYMENT_EVENTS, id, new SagaEvents.PaymentIntentRequested(id,
+                    order.getOwnerEmail(), order.getTotalAmount(), "USD", order.getPaymentAttemptKey()));
         }
-        try {
-            if (succeeded) inventoryClient.commit(id);
-            else inventoryClient.release(id);
-        } catch (RestClientException exception) {
-            throw remoteFailure(exception, "Inventory payment settlement failed");
+    }
+
+    @Override
+    public void inventoryReservationFailed(Long id, String reason) {
+        CustomerOrder order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (order.getStatus() == OrderStatus.PENDING) {
+            order.setStatus(OrderStatus.CANCELLED);
+            orderRepository.save(order);
+            eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED"));
         }
-        order.setStatus(succeeded ? OrderStatus.CONFIRMED : OrderStatus.CANCELLED);
-        return orderRepository.save(order);
+    }
+
+    @Override
+    public void paymentIntentCreated(Long id, Long paymentId, String idempotencyKey,
+            String gatewayIntentId, String clientSecret) {
+        CustomerOrder order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (order.getStatus() != OrderStatus.PENDING || !idempotencyKey.equals(order.getPaymentAttemptKey())) {
+            eventPublisher.publish(EventTopics.PAYMENT_EVENTS, id,
+                    new SagaEvents.PaymentCancellationRequested(id, paymentId));
+            return;
+        }
+        order.setPaymentRecordId(paymentId);
+        order.setPaymentIntentId(gatewayIntentId);
+        order.setPaymentClientSecret(clientSecret);
+        orderRepository.save(order);
+    }
+
+    @Override
+    public void paymentIntentFailed(Long id, String reason) {
+        CustomerOrder order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (order.getStatus() == OrderStatus.PENDING) {
+            order.setStatus(OrderStatus.CANCELLED);
+            orderRepository.save(order);
+            eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, null));
+            eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED"));
+        }
+    }
+
+    @Override
+    public void paymentSucceeded(Long id, Long paymentId) {
+        CustomerOrder order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            eventPublisher.publish(EventTopics.PAYMENT_EVENTS, id,
+                    new SagaEvents.PaymentCancellationRequested(id, paymentId));
+            return;
+        }
+        if (order.getStatus() == OrderStatus.CONFIRMED && java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
+        if (order.getStatus() != OrderStatus.PENDING || !java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
+        order.setStatus(OrderStatus.CONFIRMED);
+        orderRepository.save(order);
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CONFIRMED"));
+    }
+
+    @Override
+    public void paymentFailed(Long id, Long paymentId) {
+        CustomerOrder order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (order.getStatus() != OrderStatus.PENDING || !java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
+        order.setStatus(OrderStatus.CANCELLED);
+        orderRepository.save(order);
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED"));
     }
 
     private PreparedOrder prepare(OrderCreateRequest request) {
@@ -196,9 +223,8 @@ public class OrderServiceImpl implements OrderService {
         return new PreparedOrder(items, total);
     }
 
-    private InventoryReservationRequest reservationRequest(Long orderId, PreparedOrder prepared) {
-        return new InventoryReservationRequest(orderId, prepared.items().stream()
-                .map(item -> new InventoryReservationLine(item.productId(), item.quantity())).toList());
+    private List<SagaEvents.LineItem> eventItems(CustomerOrder order) {
+        return order.getItems().stream().map(item -> new SagaEvents.LineItem(item.getProductId(), item.getQuantity())).toList();
     }
 
     private void applyItems(CustomerOrder order, PreparedOrder prepared) {
