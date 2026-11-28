@@ -1,10 +1,13 @@
 package com.example.product_service.service.serviceImpl;
 
 import com.example.product_service.dto.ProductRequest;
+import com.example.product_service.entity.Category;
 import com.example.product_service.entity.Product;
+import com.example.product_service.repository.CategoryRepository;
 import com.example.product_service.repository.ProductRepository;
 import com.example.product_service.service.ProductService;
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +20,13 @@ import lombok.RequiredArgsConstructor;
 public class ProductServiceImpl implements ProductService {
 
     private final ProductRepository productRepository;
+    private final CategoryRepository categoryRepository;
 
     @Transactional(readOnly = true)
     @Override
-    public List<Product> findAll() {
-        return productRepository.findAll();
+    public Page<Product> search(String query, Pageable pageable) {
+        String normalizedQuery = query == null || query.isBlank() ? null : query.trim();
+        return productRepository.search(normalizedQuery, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -52,11 +57,16 @@ public class ProductServiceImpl implements ProductService {
     }
 
     private void apply(Product product, ProductRequest request) {
+        Category category = categoryRepository.findByNameIgnoreCase(request.category().trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Category does not exist"));
         product.setName(request.name().trim());
         product.setDescription(request.description().trim());
         product.setPrice(request.price());
         product.setStockQuantity(request.stockQuantity());
         product.setBrand(request.brand().trim());
+        product.setCategory(category.getName());
         product.setSubCategory(request.subCategory().trim());
+        product.setImageUrl(request.imageUrl() == null || request.imageUrl().isBlank() ? null : request.imageUrl().trim());
     }
 }

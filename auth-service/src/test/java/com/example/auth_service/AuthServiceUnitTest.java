@@ -1,0 +1,50 @@
+package com.example.auth_service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.example.auth_service.dto.AuthResponse;
+import com.example.auth_service.dto.RegisterRequest;
+import com.example.auth_service.entity.UserAuth;
+import com.example.auth_service.repository.AuthRepo;
+import com.example.auth_service.security.JwtService;
+import com.example.auth_service.service.serviceImpl.AuthServiceImpl;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+@ExtendWith(MockitoExtension.class)
+class AuthServiceUnitTest {
+
+    @Mock AuthRepo authRepo;
+    @Mock PasswordEncoder passwordEncoder;
+    @Mock JwtService jwtService;
+    @InjectMocks AuthServiceImpl authService;
+
+    @Test
+    void registerNormalizesEmailAndReturnsAccessAndRefreshTokens() {
+        when(authRepo.existsByEmail("user@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("StrongPass123")).thenReturn("encoded-password");
+        when(authRepo.save(any(UserAuth.class))).thenAnswer(invocation -> {
+            UserAuth user = invocation.getArgument(0);
+            user.setId(42L);
+            return user;
+        });
+        when(jwtService.generateAccessToken(any(UserAuth.class))).thenReturn("access-token");
+        when(jwtService.generateRefreshToken(any(UserAuth.class))).thenReturn("refresh-token");
+
+        AuthResponse response = authService.register(new RegisterRequest(
+                "  Test User  ", " User@Example.com ", "StrongPass123"));
+
+        assertThat(response.id()).isEqualTo(42L);
+        assertThat(response.email()).isEqualTo("user@example.com");
+        assertThat(response.token()).isEqualTo("access-token");
+        assertThat(response.refreshToken()).isEqualTo("refresh-token");
+        verify(passwordEncoder).encode("StrongPass123");
+    }
+}

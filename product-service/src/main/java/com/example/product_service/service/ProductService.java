@@ -2,11 +2,12 @@ package com.example.product_service.service;
 
 import com.example.product_service.dto.ProductRequest;
 import com.example.product_service.entity.Product;
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface ProductService {
 
-    List<Product> findAll();
+    Page<Product> search(String query, Pageable pageable);
 
     Product findById(Long id);
 

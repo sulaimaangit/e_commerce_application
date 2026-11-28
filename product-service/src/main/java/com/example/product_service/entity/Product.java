@@ -28,25 +28,31 @@ public class Product {
     @Column(nullable = false, length = 150)
     private String name;
 
-    @Column(nullable = false, length = 100)
+    @Column(name = "brand", nullable = false, length = 100)
     private String brand;
 
-    @Column(nullable = false, length = 100)
+    @Column(name = "category", nullable = false, length = 100)
+    private String category;
+
+    @Column(name = "sub_category", nullable = false, length = 100)
     private String subCategory;
 
     @Column(nullable = false, length = 2000)
     private String description;
 
-    @Column(nullable = false)
+    @Column(name = "total_quantity", nullable = false)
     private Integer stockQuantity;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
-    @Column(nullable = false, updatable = false)
+    @Column(name = "image_url", length = 2048)
+    private String imageUrl;
+
+    @Column(name = "created_date", nullable = false, updatable = false)
     private Instant createdAt;
 
-    @Column(nullable = false)
+    @Column(name = "last_modified_date", nullable = false)
     private Instant lastModifiedDate;
 
     @PrePersist

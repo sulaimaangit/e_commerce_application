@@ -1,6 +1,7 @@
 ﻿# Java / Gradle (applies to every service)
 **/.gradle/
 **/build/
+**/target/
 **/out/
 !**/src/**/build/
 !**/src/**/out/

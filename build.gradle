@@ -1,35 +1,28 @@
 plugins {
-	id 'org.springframework.boot' version '4.0.7' apply false
-	id 'io.spring.dependency-management' version '1.1.7' apply false
+    id 'ecommerce.spring-service' apply false
 }
 
 allprojects {
-	group = 'com.example'
-	version = '0.0.1-SNAPSHOT'
-	repositories {
-		mavenCentral()
-	}
+    group = 'com.example'
+    version = '0.0.1-SNAPSHOT'
+    repositories {
+        mavenCentral()
+    }
 }
 
 subprojects {
-	apply plugin: 'java'
-	apply plugin: 'org.springframework.boot'
-	apply plugin: 'io.spring.dependency-management'
+    apply plugin: 'ecommerce.spring-service'
 
-	dependencies {
-		compileOnly 'org.projectlombok:lombok'
-		annotationProcessor 'org.projectlombok:lombok'
-		testCompileOnly 'org.projectlombok:lombok'
-		testAnnotationProcessor 'org.projectlombok:lombok'
-	}
+    dependencyManagement {
+        imports {
+            mavenBom "org.springframework.cloud:spring-cloud-dependencies:${libs.versions.springCloud.get()}"
+        }
+    }
 
-	java {
-		toolchain {
-			languageVersion = JavaLanguageVersion.of(21)
-		}
-	}
-
-	tasks.named('test') {
-		useJUnitPlatform()
-	}
+    dependencies {
+        compileOnly libs.lombok
+        annotationProcessor libs.lombok
+        testCompileOnly libs.lombok
+        testAnnotationProcessor libs.lombok
+    }
 }

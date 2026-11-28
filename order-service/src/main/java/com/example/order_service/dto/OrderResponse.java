@@ -1,0 +1,14 @@
+package com.example.order_service.dto;
+
+import com.example.order_service.entity.CustomerOrder;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+
+public record OrderResponse(Long id, String status, BigDecimal totalAmount, List<OrderItemResponse> items,
+        Instant createdAt, Instant updatedAt) {
+    public static OrderResponse from(CustomerOrder order) {
+        return new OrderResponse(order.getId(), order.getStatus().name(), order.getTotalAmount(),
+                order.getItems().stream().map(OrderItemResponse::from).toList(), order.getCreatedAt(), order.getUpdatedAt());
+    }
+}

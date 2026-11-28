@@ -1,3 +1,6 @@
 CREATE DATABASE "Products";
 CREATE DATABASE "Users";
+CREATE DATABASE "CustomerProfiles";
 CREATE DATABASE "Sales";
+CREATE DATABASE "Inventory";
+CREATE DATABASE "Orders";

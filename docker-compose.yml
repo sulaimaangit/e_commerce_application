@@ -1,4 +1,4 @@
-services:
+﻿services:
   postgres:
     image: postgres:18-alpine
     environment:
@@ -14,6 +14,86 @@ services:
       timeout: 5s
       retries: 20
 
+  user-db-init:
+    image: postgres:18-alpine
+    environment:
+      PGPASSWORD: postgre123
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        psql -h postgres -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'CustomerProfiles'" | grep -q 1
+        || createdb -h postgres -U postgres CustomerProfiles
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  order-db-init:
+    image: postgres:18-alpine
+    environment:
+      PGPASSWORD: postgre123
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        psql -h postgres -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'Inventory'" | grep -q 1
+        || createdb -h postgres -U postgres Inventory;
+        psql -h postgres -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'Orders'" | grep -q 1
+        || createdb -h postgres -U postgres Orders
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  registry-service:
+    build:
+      context: .
+      dockerfile: registry-service/Dockerfile
+    ports:
+      - "8761:8761"
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+    environment:
+      SERVER_PORT: 8083
+      DB_URL: jdbc:postgresql://postgres:5432/Users
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgre123
+      DB_DRIVER: org.postgresql.Driver
+      EUREKA_URL: http://registry-service:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:-VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
+    ports:
+      - "18080:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      registry-service:
+        condition: service_started
+
+  gateway-service:
+    build:
+      context: .
+      dockerfile: gateway-service/Dockerfile
+    environment:
+      EUREKA_URL: http://registry-service:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:-VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
+    ports:
+      - "8080:8080"
+    depends_on:
+      - registry-service
+      - auth-service
+
   product-service:
     build:
       context: .
@@ -23,27 +103,100 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/Products
       DB_USERNAME: postgres
       DB_PASSWORD: postgre123
+      DB_DRIVER: org.postgresql.Driver
+      EUREKA_URL: http://registry-service:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:-VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
     ports:
       - "18081:8081"
     depends_on:
       postgres:
         condition: service_healthy
+      registry-service:
+        condition: service_started
 
   user-service:
     build:
       context: .
       dockerfile: user-service/Dockerfile
     environment:
-      SERVER_PORT: 8080
-      DB_URL: jdbc:postgresql://postgres:5432/Users
+      SERVER_PORT: 8084
+      DB_URL: jdbc:postgresql://postgres:5432/CustomerProfiles
       DB_USERNAME: postgres
       DB_PASSWORD: postgre123
-      JWT_SECRET: VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=
+      DB_DRIVER: org.postgresql.Driver
+      EUREKA_URL: http://registry-service:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:-VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
     ports:
-      - "18080:8080"
+      - "18083:8084"
     depends_on:
-      postgres:
+      user-db-init:
+        condition: service_completed_successfully
+      registry-service:
+        condition: service_started
+
+  cart-service:
+    build:
+      context: .
+      dockerfile: cart-service/Dockerfile
+    environment:
+      SERVER_PORT: 8085
+      EUREKA_URL: http://registry-service:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:-VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
+      CART_STORE: redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_HEALTH_ENABLED: "true"
+    ports:
+      - "18084:8085"
+    depends_on:
+      redis:
         condition: service_healthy
+      registry-service:
+        condition: service_started
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: inventory-service/Dockerfile
+    environment:
+      SERVER_PORT: 8086
+      DB_URL: jdbc:postgresql://postgres:5432/Inventory
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgre123
+      DB_DRIVER: org.postgresql.Driver
+      EUREKA_URL: http://registry-service:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:-VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
+    ports:
+      - "18086:8086"
+    depends_on:
+      order-db-init:
+        condition: service_completed_successfully
+      registry-service:
+        condition: service_started
+
+  order-service:
+    build:
+      context: .
+      dockerfile: order-service/Dockerfile
+    environment:
+      SERVER_PORT: 8087
+      DB_URL: jdbc:postgresql://postgres:5432/Orders
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgre123
+      DB_DRIVER: org.postgresql.Driver
+      EUREKA_URL: http://registry-service:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:-VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
+    ports:
+      - "18087:8087"
+    depends_on:
+      order-db-init:
+        condition: service_completed_successfully
+      registry-service:
+        condition: service_started
+      product-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
 
   sales-service:
     build:

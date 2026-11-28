@@ -1,0 +1,20 @@
+dependencies {
+    implementation libs.spring.boot.webmvc
+    implementation libs.spring.boot.validation
+    implementation libs.spring.boot.security
+    implementation libs.spring.boot.oauth2.resource.server
+    implementation libs.spring.boot.actuator
+    implementation libs.spring.boot.data.redis
+    implementation libs.spring.cloud.eureka.client
+    implementation libs.springdoc.webmvc
+    implementation libs.jjwt.api
+    runtimeOnly libs.jjwt.impl
+    runtimeOnly libs.jjwt.jackson
+
+    testImplementation libs.spring.boot.webmvc.test
+    testImplementation libs.spring.boot.security.test
+    testImplementation libs.spring.boot.validation.test
+    testImplementation libs.testcontainers.junit
+    testImplementation libs.testcontainers.core
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
