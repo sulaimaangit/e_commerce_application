@@ -6,17 +6,19 @@ import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
 import com.example.order_service.service.OrderService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@Lazy(false)
 @RequiredArgsConstructor
 public class OrderSagaListener {
     private final OrderService orderService;
     private final ObjectMapper mapper;
 
-    @KafkaListener(topics = EventTopics.INVENTORY_EVENTS, groupId = "order-inventory-events")
+    @KafkaListener(topics = EventTopics.INVENTORY_EVENTS, groupId = "order-inventory-events", concurrency = "1")
     public void onInventoryEvent(String message) throws Exception {
         EventEnvelope envelope = mapper.readValue(message, EventEnvelope.class);
         switch (envelope.eventType()) {
@@ -30,7 +32,7 @@ public class OrderSagaListener {
         }
     }
 
-    @KafkaListener(topics = EventTopics.PAYMENT_EVENTS, groupId = "order-payment-events")
+    @KafkaListener(topics = EventTopics.PAYMENT_EVENTS, groupId = "order-payment-events", concurrency = "1")
     public void onPaymentEvent(String message) throws Exception {
         EventEnvelope envelope = mapper.readValue(message, EventEnvelope.class);
         switch (envelope.eventType()) {

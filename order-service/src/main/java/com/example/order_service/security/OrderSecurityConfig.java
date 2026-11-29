@@ -39,6 +39,7 @@ public class OrderSecurityConfig {
                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/internal/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers("/api/admin/orders/**").hasAuthority("ROLE_ADMIN")
+                        .requestMatchers("/api/sales/**").hasAuthority("ROLE_ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> writeError(

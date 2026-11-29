@@ -16,5 +16,5 @@ public interface AuthService {
 
     AuthResponse currentUser(String email);
 
-    List<UserResponse> allUsers();
+    List<UserResponse> allUsers(int page, int size);
 }

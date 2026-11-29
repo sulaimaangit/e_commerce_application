@@ -1,7 +1,8 @@
 dependencies {
+    implementation project(':common-logging')
     implementation libs.spring.cloud.eureka.server
     implementation libs.spring.boot.actuator
-    implementation libs.springdoc.webmvc
+    developmentOnly libs.springdoc.webmvc
 
     testImplementation libs.spring.boot.webmvc.test
 }

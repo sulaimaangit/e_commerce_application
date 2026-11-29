@@ -1,17 +1,20 @@
 dependencies {
+    implementation project(':common-logging')
     implementation libs.spring.boot.data.jpa
     implementation libs.spring.boot.security
     implementation libs.spring.boot.oauth2.resource.server
     implementation libs.spring.boot.validation
     implementation libs.spring.boot.webmvc
     implementation libs.spring.boot.actuator
+    implementation libs.spring.boot.flyway
     implementation libs.spring.cloud.eureka.client
-    implementation libs.springdoc.webmvc
+    developmentOnly libs.springdoc.webmvc
     implementation libs.jjwt.api
     runtimeOnly libs.jjwt.impl
     runtimeOnly libs.jjwt.jackson
     runtimeOnly libs.postgresql
-    runtimeOnly libs.h2
+    runtimeOnly libs.flyway.postgresql
+    developmentOnly libs.h2
 
     testImplementation libs.spring.boot.data.jpa.test
     testImplementation libs.spring.boot.security.test
@@ -19,5 +22,6 @@ dependencies {
     testImplementation libs.spring.boot.webmvc.test
     testImplementation libs.testcontainers.junit
     testImplementation libs.testcontainers.postgresql
+    testRuntimeOnly libs.h2
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

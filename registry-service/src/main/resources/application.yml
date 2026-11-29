@@ -1,6 +1,13 @@
 server:
   port: ${SERVER_PORT:8761}
+  tomcat:
+    threads:
+      max: 20
 spring:
+  main:
+    lazy-initialization: true
+  jmx:
+    enabled: false
   application:
     name: registry-service
 eureka:

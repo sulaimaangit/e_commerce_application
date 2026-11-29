@@ -12,6 +12,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -49,6 +51,19 @@ public class GlobalExceptionHandler {
     ResponseEntity<Map<String, Object>> handleInvalidToken(JwtException ex, HttpServletRequest request) {
         Map<String, Object> body = baseBody(HttpStatus.UNAUTHORIZED, "Invalid or expired refresh token", request);
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(body);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Map<String, Object>> handleResponseStatus(ResponseStatusException ex, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+        return ResponseEntity.status(status).body(baseBody(status,
+                ex.getReason() == null ? status.getReasonPhrase() : ex.getReason(), request));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    ResponseEntity<Map<String, Object>> handleConstraintViolation(HttpServletRequest request) {
+        return ResponseEntity.badRequest().body(baseBody(HttpStatus.BAD_REQUEST,
+                "Invalid request parameters", request));
     }
 
     private Map<String, Object> baseBody(HttpStatus status, String message, HttpServletRequest request) {

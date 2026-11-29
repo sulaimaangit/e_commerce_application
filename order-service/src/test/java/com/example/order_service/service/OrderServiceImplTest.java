@@ -13,6 +13,7 @@ import com.example.order_service.dto.OrderItemRequest;
 import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderStatus;
 import com.example.order_service.repository.OrderRepository;
+import com.example.order_service.cart.service.CartService;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -21,12 +22,15 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class OrderServiceImplTest {
     @Mock OrderRepository orderRepository;
     @Mock ProductCatalogClient productCatalogClient;
     @Mock EventPublisher eventPublisher;
+    @Mock CartService cartService;
+    @Mock ApplicationEventPublisher applicationEventPublisher;
     @InjectMocks OrderServiceImpl orderService;
 
     @Test

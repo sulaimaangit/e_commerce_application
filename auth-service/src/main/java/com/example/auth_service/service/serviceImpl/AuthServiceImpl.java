@@ -15,6 +15,8 @@ import java.util.Locale;
 import java.util.List;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -81,8 +83,8 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<UserResponse> allUsers() {
-        return authRepo.findAll().stream()
+    public List<UserResponse> allUsers(int page, int size) {
+        return authRepo.findAll(PageRequest.of(page, size, Sort.by("id").ascending())).stream()
                 .map(user -> new UserResponse(
                         user.getId(), user.getName(), user.getEmail(), user.getRole(), user.getCreatedAt()))
                 .toList();

@@ -1,6 +1,13 @@
 server:
   port: ${SERVER_PORT:8083}
+  tomcat:
+    threads:
+      max: 20
 spring:
+  main:
+    lazy-initialization: true
+  jmx:
+    enabled: false
   application:
     name: auth-service
   datasource:
@@ -8,9 +15,19 @@ spring:
     username: ${DB_USERNAME:sa}
     password: ${DB_PASSWORD:}
     driver-class-name: ${DB_DRIVER:org.h2.Driver}
+    hikari:
+      maximum-pool-size: 5
+      connection-timeout: 5000
+      validation-timeout: 2000
+      idle-timeout: 300000
+      max-lifetime: 1200000
   jpa:
-    hibernate.ddl-auto: ${DB_DDL_AUTO:update}
+    hibernate.ddl-auto: none
+    show-sql: false
     open-in-view: false
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 0
 eureka:
   client:
     service-url:
@@ -27,5 +44,3 @@ app:
     password: ${ADMIN_PASSWORD:}
 management:
   endpoints.web.exposure.include: health,info
-springdoc:
-  api-docs.path: /v3/api-docs

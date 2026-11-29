@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "E-commerce Microservices API",
-    "description": "Phase 1-8 API smoke collection. Requests use the API Gateway. Register a buyer and login as the bootstrap admin before running secured requests. Order and inventory updates are asynchronous through Kafka.",
+    "description": "API smoke collection. Requests use the API Gateway. Authentication, profiles, and addresses are handled by auth-service; products and inventory by catalog-service; cart, orders, sales, and notifications by order-service. Order, inventory, and payment Saga events remain asynchronous through Kafka. Set adminEmail and adminPassword from the root .env before using Login admin.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -9,7 +9,7 @@
     { "key": "userEmail", "value": "" },
     { "key": "userPassword", "value": "BuyerPass123!" },
     { "key": "adminEmail", "value": "admin@example.com" },
-    { "key": "adminPassword", "value": "admin12345" },
+    { "key": "adminPassword", "value": "set-from-env" },
     { "key": "token", "value": "" },
     { "key": "adminToken", "value": "" },
     { "key": "refreshToken", "value": "" },
@@ -94,12 +94,22 @@
       "item": [
         { "name": "Search products", "request": { "method": "GET", "url": "{{baseUrl}}/api/products?search=mug&page=0&size=20&sortBy=name&direction=asc" } },
         {
+          "name": "Create category (admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('category created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('categoryName', pm.response.json().name);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "******" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Kitchen {{$timestamp}}\",\n  \"description\": \"Postman smoke test category\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/categories"
+          }
+        },
+        {
           "name": "Create product (admin)",
           "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('product created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('productId', pm.response.json().id);"] } }],
           "request": {
             "method": "POST",
             "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Demo Mug {{$timestamp}}\",\n  \"description\": \"Postman smoke test product\",\n  \"price\": 12.50,\n  \"stockQuantity\": 25,\n  \"brand\": \"Demo\",\n  \"category\": \"Kitchen\",\n  \"subCategory\": \"Drinkware\",\n  \"imageUrl\": \"https://example.com/mug.png\"\n}", "options": { "raw": { "language": "json" } } },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Demo Mug {{$timestamp}}\",\n  \"description\": \"Postman smoke test product\",\n  \"price\": 12.50,\n  \"stockQuantity\": 25,\n  \"brand\": \"Demo\",\n  \"category\": \"{{categoryName}}\",\n  \"subCategory\": \"Drinkware\",\n  \"imageUrl\": \"https://example.com/mug.png\"\n}", "options": { "raw": { "language": "json" } } },
             "url": "{{baseUrl}}/api/products"
           }
         },
@@ -148,6 +158,21 @@
         { "name": "Mark order packed (admin)", "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"status\": \"PACKED\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/admin/orders/{{orderId}}/status" } },
         { "name": "Mark order shipped (admin)", "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"status\": \"SHIPPED\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/admin/orders/{{orderId}}/status" } },
         { "name": "Mark order delivered (admin)", "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"status\": \"DELIVERED\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/admin/orders/{{orderId}}/status" } }
+      ]
+    },
+    {
+      "name": "Sales (admin)",
+      "item": [
+        { "name": "Sales report", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "******" }], "url": "{{baseUrl}}/api/sales" } },
+        {
+          "name": "Create sale",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "******" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"customerId\": 1,\n  \"items\": [\n    { \"productId\": {{productId}}, \"productName\": \"Demo item\", \"quantity\": 1, \"unitPrice\": 12.50 }\n  ]\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/sales"
+          }
+        }
       ]
     },
     {

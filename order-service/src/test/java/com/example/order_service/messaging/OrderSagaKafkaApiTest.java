@@ -15,15 +15,19 @@ import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
 import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
+import com.example.order_service.notification.service.EmailSender;
 import java.math.BigDecimal;
-import java.time.Duration;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
@@ -45,12 +49,19 @@ class OrderSagaKafkaApiTest {
     static class SagaEmulators {
         @Bean(name = "mockProductCatalogClient") @Primary
         ProductCatalogClient productCatalogClient() { return mock(ProductCatalogClient.class); }
-        @Bean InventoryEmulator inventoryEmulator(EventPublisher events, ObjectMapper mapper) {
+        @Bean @Lazy(false) InventoryEmulator inventoryEmulator(EventPublisher events, ObjectMapper mapper) {
             return new InventoryEmulator(events, mapper);
         }
-        @Bean PaymentEmulator paymentEmulator(EventPublisher events, ObjectMapper mapper) {
+        @Bean @Lazy(false) PaymentEmulator paymentEmulator(EventPublisher events, ObjectMapper mapper) {
             return new PaymentEmulator(events, mapper);
         }
+        @Bean @Primary RecordingEmailSender recordingEmailSender() { return new RecordingEmailSender(); }
+    }
+
+    static class RecordingEmailSender implements EmailSender {
+        private final BlockingQueue<String> recipients = new LinkedBlockingQueue<>();
+        @Override public void send(String recipient, String subject, String body) { recipients.add(recipient); }
+        String poll() throws InterruptedException { return recipients.poll(10, TimeUnit.SECONDS); }
     }
 
     static class InventoryEmulator {
@@ -87,12 +98,16 @@ class OrderSagaKafkaApiTest {
     @Autowired ProductCatalogClient catalog;
     @Autowired EventPublisher events;
     @Autowired ObjectMapper mapper;
+    @Autowired RecordingEmailSender emailSender;
 
     @Test
     @WithMockUser(username = "buyer@example.com")
     void orderApiCompletesInventoryAndPaymentIntentStepsOverKafka() throws Exception {
         when(catalog.findById(91L)).thenReturn(new ProductDetails(91L, "Kafka Mug", "Mug",
                 new BigDecimal("9.25"), 0, "Example", "Kitchen", "Drinkware", null));
+        mvc.perform(post("/api/cart/items").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":91,\"quantity\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalQuantity").value(2));
         String request = """
                 {"items":[{"productId":91,"quantity":2,"unitPrice":0.01}]}
                 """;
@@ -110,6 +125,8 @@ class OrderSagaKafkaApiTest {
         mvc.perform(get("/api/orders/{id}", orderId))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"))
                 .andExpect(jsonPath("$.paymentIntentId").value("pi_test_saga"));
+        mvc.perform(get("/api/cart")).andExpect(status().isOk()).andExpect(jsonPath("$.totalQuantity").value(0));
+        assertThat(emailSender.poll()).isEqualTo("buyer@example.com");
     }
 
     private String awaitOrder(Long orderId, String expectedValue) throws Exception {

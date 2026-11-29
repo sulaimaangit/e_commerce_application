@@ -1,49 +1,59 @@
 # E-commerce microservices
 
-Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend. Services register with Eureka, use a shared development PostgreSQL server with a separate database per data-owning service, and exchange Saga events through Kafka. Redis stores carts. Use the API Gateway at `http://localhost:8080` for application requests.
+Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend. Services register with Eureka, use a shared development PostgreSQL server with a separate database per data-owning service, and exchange Saga events through Kafka. Cart data is stored in the order database. Use the API Gateway at `http://localhost:8080` for application requests.
 
 ## Services
 
-| Service | Purpose | Local port | Compose host port |
+| Service | Purpose | Container port | Compose host port |
 | --- | --- | ---: | ---: |
-| registry-service | Eureka registry | 8761 | 8761 |
+| registry-service | Eureka registry | 8761 | internal only |
 | gateway-service | JWT validation, authorization, routing | 8080 | 8080 |
-| auth-service | Registration, login, refresh, bootstrap admin | 8083 | 18080 |
-| product-service | Product and category catalog | 8081 | 18081 |
-| sales-service | Existing sales module | 8082 | 18082 |
-| user-service | Customer profiles and addresses | 8084 | 18083 |
-| cart-service | Redis-backed cart | 8085 | 18084 |
-| inventory-service | Stock and reservations | 8086 | 18086 |
-| order-service | Orders and order status | 8087 | 18087 |
-| payment-service | Test payment intents and signed webhooks | 8088 | 18088 |
-| notification-service | Event consumer; logs development email | 8089 | 18089 |
+| auth-service | Registration, login, refresh, bootstrap admin, customer profiles and addresses | 8083 | internal only |
+| catalog-service | Product, category, stock, and inventory reservations | 8081 | internal only |
+| order-service | Orders, PostgreSQL carts, sales, and notifications | 8087 | internal only |
+| payment-service | Test payment intents and signed webhooks | 8088 | internal only |
 | PostgreSQL | Per-service databases | 5432 | internal only |
-| Redis | Cart store | 6379 | 6379 |
-| Kafka | Saga event broker | 9092 | 29092 (host clients) |
+| Kafka | Saga event broker | 9092 | internal only |
 
-Database names are `Users`, `Products`, `CustomerProfiles`, `Inventory`, `Orders`, `Payments`, and `Sales`. PostgreSQL is one container for local development; services connect to separate databases and do not share tables. The old `user-service` module is customer profile/address management; authentication is in `auth-service`.
+PostgreSQL is one container hosting four active databases: `Users`, `Catalog`, `Orders`, and `Payments`. The existing database names and PostgreSQL 18 image are retained to preserve compatibility with the current persisted volume; changing database names or downgrading the PostgreSQL major version requires an explicit data migration. Existing initialized volumes may also retain legacy databases; this phase does not remove them. Authentication, customer profiles, and addresses use `Users`; products and inventory use `Catalog`; carts, orders, and sales use `Orders`; payments use `Payments`. Existing deployments still need the earlier documented profile, catalog/inventory, sales, and cart data migrations. Phase 5 does not copy or delete application data.
 
 ## Requirements
 
 - Docker Desktop (or Docker Engine) with Compose v2
 - Java 21 and the Gradle wrapper for local builds
-- At least 5 GB of free memory for building and running the complete stack
+- Docker memory limits: 384 MiB per Java service (256 MiB for Eureka), 256 MiB for PostgreSQL, and 512 MiB for Kafka
 - Optional: Stripe CLI and Stripe test credentials for real test-mode payment confirmation
 
 ## Start the full stack
 
 From the repository root:
 
+Copy `.env.example` to `.env` and replace its example credentials before starting the stack.
+
+PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+macOS/Linux:
+
+```sh
+cp .env.example .env
+```
+
 ```sh
 docker compose config --quiet
 docker compose up --build -d
 docker compose ps
+docker stats --no-stream
+docker images
 ```
 
-The first build downloads Gradle and container dependencies and can take a few minutes. PostgreSQL creates the service databases on its first start. Services then run Flyway migrations where configured. Check startup and consumer logs with:
+Only the gateway publishes a host port; services, PostgreSQL, and Kafka are reachable only on the Compose network. Each Spring service has a health check, and startup waits for its dependencies to become healthy. Java services use layered Spring Boot jars in non-root JRE Alpine images. PostgreSQL's initialization scripts create the four service databases only when the data volume is initialized for the first time; they do not run against an existing volume. The existing PostgreSQL 18 volume is intentionally retained rather than attempting an unsafe major-version downgrade. Services run Flyway migrations where configured. Check startup and consumer logs with:
 
 ```sh
-docker compose logs -f gateway-service auth-service product-service inventory-service order-service payment-service notification-service
+docker compose logs -f gateway-service auth-service catalog-service order-service payment-service
 ```
 
 Stop the containers while keeping local database data:
@@ -62,18 +72,34 @@ docker compose down -v
 
 ## Development configuration
 
-Compose defaults are for local development only. Before exposing the stack, set strong secrets and passwords in the shell or a root `.env` file (do not commit secrets):
+Compose credentials are read from the root `.env` file; it is ignored by Git. `.env.example` contains placeholders only. When reusing an initialized database volume, keep `POSTGRES_USER` and `POSTGRES_PASSWORD` aligned with its existing database role: the PostgreSQL image does not rotate credentials on an existing volume. Set a strong PostgreSQL password, a base64-encoded JWT signing key of at least 48 bytes, and a strong bootstrap-admin password before starting a fresh stack:
 
 ```dotenv
-JWT_SECRET=<base64-encoded-secret-of-at-least-32-bytes>
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=<strong-database-password>
+JWT_SECRET=<base64-encoded-secret-of-at-least-48-bytes>
 ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=<password-of-at-least-8-characters>
+ADMIN_PASSWORD=<strong-admin-password>
 PAYMENT_PROVIDER=stub
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
 ```
 
-The default bootstrap admin is `admin@example.com` / `admin12345`. Change it before use outside a disposable local environment. Normal registration creates a `ROLE_USER`; it cannot create an admin.
+Normal registration creates a `ROLE_USER`; it cannot create an admin.
+
+### Daily file logging
+
+Console logging remains enabled by default. For local `bootRun` sessions, enable the optional `filelog` profile and choose a log directory:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "filelog"
+$env:APP_LOG_DIR = "logs"
+.\gradlew.bat :order-service:bootRun
+```
+
+The service writes `<spring.application.name>-dd-MM-yyyy-log.txt` under `APP_LOG_DIR` (default `logs`). A restart on the same day appends to that day's file; a running service rolls to a new date-named file at midnight. Docker Compose enables this by default and stores files in the named `logs-data` volume mounted at `/logs`; the image creates that directory with the non-root service user's ownership, and Docker initializes the named volume from it. The same volume holds separate filenames for each service. Docker console logs remain available through `docker compose logs` and are capped at 10 MB per file, with three files retained.
+
+To disable file logging in Compose, set `SPRING_PROFILES_ACTIVE=` in `.env`; console output remains enabled. To enable it locally, include `filelog` in `SPRING_PROFILES_ACTIVE` and set `APP_LOG_DIR` to a writable directory. All Java services use `Asia/Kolkata` as their JVM timezone for date-based log filenames and timestamps.
 
 The default payment provider is a local test stub. It returns an intent and client secret but does not complete payment by itself. To use Stripe test mode, set `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY=sk_test_...`, and `STRIPE_WEBHOOK_SECRET=whsec_...`. Run `stripe listen --forward-to localhost:8080/api/payments/webhooks/stripe` and use the printed webhook signing secret. The client must confirm the returned PaymentIntent using Stripe.js or another Stripe test client; Stripe then sends the signed webhook. Card details are never sent to or stored by this backend.
 
@@ -81,23 +107,25 @@ The default payment provider is a local test stub. It returns an intent and clie
 
 The complete request set is in [postman/e-commerce.postman_collection.json](postman/e-commerce.postman_collection.json). Import it into Postman and use its collection variables. Requests go through the gateway at port 8080.
 
-1. Run **Auth → Register buyer**. It creates a new buyer email and stores the access token. Normal registration creates `ROLE_USER`.
-2. Run **Auth → Login admin** to store the admin token. The values match the Compose defaults unless overridden.
-3. Run **Catalog → Create product (admin)**. This publishes `ProductCreated`; inventory creates stock asynchronously.
-4. Wait briefly, then call **Inventory → Get stock (buyer)** to verify the stock record exists.
-5. Run **Cart → Add item** and **Orders → Create order**. The client sends product IDs and quantities only. The backend looks up current prices from product-service and returns the order as `PENDING` while inventory and payment work continue.
-6. Poll **Orders → Get order**. With the Stripe test provider, confirm the payment intent in a payment client; the signed webhook drives the order to `CONFIRMED`. With the default stub, an intent is created but no success webhook is generated.
-7. Admin can use **Orders → Update order status** for the supported progression `CONFIRMED → PACKED → SHIPPED → DELIVERED`. The notification-service logs the customer notification.
+The user, category, and sales list endpoints accept optional `page` (default `0`) and `size` (default `100`, maximum `100`) query parameters. Responses remain JSON arrays; request later pages by incrementing `page`.
 
-The Postman collection also includes profile/address, cart, product search, order cancellation, payment lookup, notification capabilities, and health requests. Run requests manually in the workflow order above rather than running every collection item as one sequence: order cancellation and the admin shipment progression are alternative paths, and shipment requires a confirmed payment. The refresh token is stored after registration/login; the refresh request returns a new pair.
+The gateway applies a local fixed-window limit of 10 login requests and 20 checkout requests per minute per remote IP. This is intentionally local to the single gateway instance; deployments behind a reverse proxy must configure trusted client-address forwarding or move rate limiting to that trusted edge.
+
+1. Run **Auth → Register buyer**. It creates a new buyer email and stores the access token. Normal registration creates `ROLE_USER`.
+2. Set the Postman `adminEmail` and `adminPassword` variables to `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`, then run **Auth → Login admin** to store the admin token.
+3. Run **Catalog → Create category (admin)**, then **Catalog → Create product (admin)**. The catalog service creates its inventory stock row in the same database transaction.
+4. Call **Inventory → Get stock (buyer)** to verify the stock record exists immediately.
+5. Run **Cart → Add item** and **Orders → Create order**. Cart data is persisted in PostgreSQL. The client sends product IDs and quantities only. The backend looks up current prices from catalog-service and returns the order as `PENDING` while inventory reservation and payment work continue.
+6. Poll **Orders → Get order**. With the Stripe test provider, confirm the payment intent in a payment client; the signed webhook drives the order to `CONFIRMED`. With the default stub, an intent is created but no success webhook is generated.
+7. Admin can use **Orders → Update order status** for the supported progression `CONFIRMED → PACKED → SHIPPED → DELIVERED`. Order status changes trigger an asynchronous in-process development email log. Admin sales reports are available at `GET /api/sales`.
+
+The Postman collection also includes profile/address, cart, product search, order cancellation, payment lookup, sales, notification capabilities, and health requests. Run requests manually in the workflow order above rather than running every collection item as one sequence: order cancellation and the admin shipment progression are alternative paths, and shipment requires a confirmed payment. The refresh token is stored after registration/login; the refresh request returns a new pair.
 
 ## Useful URLs
 
 - Gateway health: `http://localhost:8080/actuator/health`
-- Eureka dashboard: `http://localhost:8761`
-- Gateway OpenAPI routes: each service provides `/v3/api-docs` and `/swagger-ui/index.html` on its mapped host port, for example `http://localhost:18081/swagger-ui/index.html` for product-service.
+- Eureka and service endpoints are internal to the Compose network; only the gateway has a published port.
 - Notification capability check: `GET http://localhost:8080/api/notifications/capabilities` (requires a bearer token through the gateway)
-- Auth direct port: `http://localhost:18080`; gateway routes are recommended for normal use.
 
 ## Build and test without Docker
 
@@ -111,20 +139,24 @@ On Windows PowerShell:
 .\gradlew.bat build
 ```
 
-Unit tests cover service logic. Kafka integration tests use embedded Kafka. Database Testcontainers tests require Docker; where a test is configured to skip without a Docker runtime, it will be reported as skipped. For local standalone service runs, start PostgreSQL, Redis, Kafka, and Eureka first, then run for example:
+Unit tests cover service logic. Kafka integration tests use embedded Kafka. Database Testcontainers tests require Docker; where a test is configured to skip without a Docker runtime, it will be reported as skipped. For local standalone service runs, start PostgreSQL, Kafka, and Eureka first, then run for example:
+
+Springdoc/Swagger and the H2 fallback database are available to local `bootRun` development runs but are development-only dependencies, so they are excluded from executable production jars and runtime images. H2 remains on test runtime classpaths.
+
+The Gradle build includes the six deployable Spring Boot services and the shared `event-contracts` module. Merged domains are built within `auth-service`, `catalog-service`, and `order-service`; the retired service modules are not included.
 
 ```sh
-./gradlew :notification-service:bootRun
+./gradlew :order-service:bootRun
 ```
 
-`application.yml` defaults target local development infrastructure (`localhost` and H2 where configured). Compose overrides database, Redis, Kafka, and Eureka addresses for the container network.
+`application.yml` defaults target local development infrastructure (`localhost` and H2 where configured). Compose overrides database, Kafka, and Eureka addresses for the container network.
 
 ## Event flow
 
-- Product creation publishes `ProductCreated`; inventory initializes stock.
+- Product creation initializes stock locally in the same database transaction.
 - Order placement/edit publishes order events; inventory reserves stock and responds on Kafka.
-- A successful payment webhook publishes `PaymentSucceeded`; order confirms, inventory commits, cart clears, and the notification consumer logs the status notification.
+- A successful payment webhook publishes `PaymentSucceeded`; order confirms, inventory commits, the local cart is cleared in the order transaction, and an asynchronous in-process listener logs the status notification.
 - Failed payment cancels the order and releases reserved stock. Cancellation and edits trigger release/cancel/refund actions as applicable.
-- Admin status updates publish `OrderStatusChanged`; notification-service logs a development email addressed to the order owner.
+- Admin status updates publish `OrderStatusChanged` for external consumers; an in-process listener logs a development email addressed to the order owner.
 
-The Saga uses at-least-once Kafka delivery, idempotent state transitions, retries, and dead-letter topics. It does not use a transactional outbox yet, so a process crash between a database commit and event publication remains a delivery risk.
+The low-volume Kafka clients cap each producer buffer at 16 MiB, each consumer fetch at 10 MiB, and each poll at 50 records; producer sends still wait for broker acknowledgement. These limits bound client-side buffering during bursts, but do not change the Kafka broker heap limit or guarantee lower steady-state memory use. The Saga uses at-least-once Kafka delivery, idempotent state transitions, retries, and dead-letter topics. It does not use a transactional outbox yet, so a process crash between a database commit and event publication remains a delivery risk.

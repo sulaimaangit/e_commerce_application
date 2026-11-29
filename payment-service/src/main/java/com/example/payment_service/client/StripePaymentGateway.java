@@ -4,12 +4,13 @@ import java.math.BigDecimal;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
+import java.time.Duration;
 
 @Component
 @ConditionalOnProperty(name = "app.payment.provider", havingValue = "stripe")
@@ -19,7 +20,10 @@ public class StripePaymentGateway implements PaymentGateway {
         if (key == null || !key.startsWith("sk_test_")) {
             throw new IllegalStateException("Stripe provider requires a Stripe test-mode key (sk_test_...)");
         }
-        this.client = RestClient.builder().baseUrl("https://api.stripe.com")
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(3));
+        requestFactory.setReadTimeout(Duration.ofSeconds(5));
+        this.client = RestClient.builder().requestFactory(requestFactory).baseUrl("https://api.stripe.com")
                 .defaultHeaders(h -> h.setBasicAuth(key, "")).build();
     }
     @Override public GatewayIntent createIntent(Long orderId, BigDecimal amount, String currency, String key) {

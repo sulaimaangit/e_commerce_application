@@ -1,4 +1,5 @@
 dependencies {
+    implementation project(':common-logging')
     implementation project(':event-contracts')
     implementation libs.spring.boot.kafka
     implementation libs.spring.boot.data.jpa
@@ -10,18 +11,19 @@ dependencies {
     implementation libs.spring.boot.flyway
     implementation libs.spring.boot.restclient
     implementation libs.spring.cloud.eureka.client
-    implementation libs.springdoc.webmvc
+    developmentOnly libs.springdoc.webmvc
     implementation libs.jjwt.api
     runtimeOnly libs.jjwt.impl
     runtimeOnly libs.jjwt.jackson
     runtimeOnly libs.postgresql
     runtimeOnly libs.flyway.postgresql
-    runtimeOnly libs.h2
+    developmentOnly libs.h2
     testImplementation libs.spring.boot.data.jpa.test
     testImplementation libs.spring.boot.validation.test
     testImplementation libs.spring.boot.webmvc.test
     testImplementation libs.spring.boot.security.test
     testImplementation libs.testcontainers.junit
     testImplementation libs.testcontainers.postgresql
+    testRuntimeOnly libs.h2
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
