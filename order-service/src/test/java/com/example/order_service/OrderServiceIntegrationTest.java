@@ -3,6 +3,7 @@ package com.example.order_service;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -67,5 +68,20 @@ class OrderServiceIntegrationTest {
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.totalAmount").value(16.50))
                 .andExpect(jsonPath("$.items[0].unitPrice").value(8.25));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void salesApiPersistsSalesInTheOrderDatabase() throws Exception {
+        String request = """
+                {"customerId":7,"items":[{"productId":77,"productName":"Book","quantity":2,"unitPrice":8.25}]}
+                """;
+        mockMvc.perform(post("/api/sales").contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalAmount").value(16.50))
+                .andExpect(jsonPath("$.items[0].productName").value("Book"));
+        mockMvc.perform(get("/api/sales"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].customerId").value(7));
     }
 }

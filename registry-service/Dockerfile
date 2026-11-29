@@ -1,10 +1,18 @@
 FROM gradle:9.9-jdk21 AS build
 WORKDIR /workspace
 COPY . .
-RUN gradle :registry-service:bootJar --no-daemon
+RUN set -eux; \
+    gradle :registry-service:bootJar --no-daemon; \
+    java -Djarmode=tools -jar "$(find registry-service/build/libs -maxdepth 1 -type f -name 'registry-service-*.jar' ! -name '*-plain.jar' -print -quit)" extract --layers --launcher --destination extracted
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-COPY --from=build /workspace/registry-service/build/libs/*.jar app.jar
+RUN addgroup -S spring && adduser -S spring -G spring && mkdir -p /logs && chown spring:spring /logs
+COPY --from=build --chown=spring:spring /workspace/extracted/dependencies/ ./
+COPY --from=build --chown=spring:spring /workspace/extracted/spring-boot-loader/ ./
+COPY --from=build --chown=spring:spring /workspace/extracted/snapshot-dependencies/ ./
+COPY --from=build --chown=spring:spring /workspace/extracted/application/ ./
+USER spring
 EXPOSE 8761
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+HEALTHCHECK --interval=15s --timeout=5s --retries=10 --start-period=60s CMD wget -q --spider "http://127.0.0.1:${SERVER_PORT:-8080}/actuator/health" || exit 1
+ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

@@ -38,7 +38,9 @@ nbdist/
 !.env.example
 
 # Logs and OS files
+logs/
 *.log
+*-log.txt
 .DS_Store
 Thumbs.db
 

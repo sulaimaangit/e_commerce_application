@@ -8,6 +8,7 @@ import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderItem;
 import com.example.order_service.entity.OrderStatus;
 import com.example.order_service.repository.OrderRepository;
+import com.example.order_service.cart.service.CartService;
 import com.example.ecommerce.events.EventPublisher;
 import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
@@ -15,11 +16,15 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.TreeMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,10 +34,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
     private final ProductCatalogClient productCatalogClient;
     private final EventPublisher eventPublisher;
+    private final CartService cartService;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     @Override
     public CustomerOrder create(String ownerEmail, OrderCreateRequest request) {
@@ -52,7 +60,8 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public Page<CustomerOrder> listMine(String ownerEmail, Pageable pageable) {
-        return orderRepository.findAllByOwnerEmailOrderByCreatedAtDesc(ownerEmail, pageable);
+        Page<CustomerOrder> page = orderRepository.findAllByOwnerEmailOrderByCreatedAtDesc(ownerEmail, pageable);
+        return fetchPageItems(page, pageable);
     }
 
     @Override
@@ -90,14 +99,15 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(OrderStatus.CANCELLED);
         CustomerOrder saved = orderRepository.save(order);
         eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, paymentId));
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED", ownerEmail));
+        publishStatusChanged(saved);
         return saved;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<CustomerOrder> listAll(Pageable pageable) {
-        return orderRepository.findAllByOrderByCreatedAtDesc(pageable);
+        Page<CustomerOrder> page = orderRepository.findAllByOrderByCreatedAtDesc(pageable);
+        return fetchPageItems(page, pageable);
     }
 
     @Override
@@ -110,7 +120,7 @@ public class OrderServiceImpl implements OrderService {
         }
         order.setStatus(newStatus);
         CustomerOrder saved = orderRepository.save(order);
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, newStatus.name(), order.getOwnerEmail()));
+        publishStatusChanged(saved);
         return saved;
     }
 
@@ -130,8 +140,8 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() == OrderStatus.PENDING) {
             order.setStatus(OrderStatus.CANCELLED);
-            orderRepository.save(order);
-            eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED", order.getOwnerEmail()));
+            CustomerOrder saved = orderRepository.save(order);
+            publishStatusChanged(saved);
         }
     }
 
@@ -157,9 +167,9 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() == OrderStatus.PENDING) {
             order.setStatus(OrderStatus.CANCELLED);
-            orderRepository.save(order);
+            CustomerOrder saved = orderRepository.save(order);
             eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, null));
-            eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED", order.getOwnerEmail()));
+            publishStatusChanged(saved);
         }
     }
 
@@ -175,8 +185,9 @@ public class OrderServiceImpl implements OrderService {
         if (order.getStatus() == OrderStatus.CONFIRMED && java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
         if (order.getStatus() != OrderStatus.PENDING || !java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
         order.setStatus(OrderStatus.CONFIRMED);
-        orderRepository.save(order);
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CONFIRMED", order.getOwnerEmail()));
+        CustomerOrder saved = orderRepository.save(order);
+        cartService.clear(order.getOwnerEmail());
+        publishStatusChanged(saved);
     }
 
     @Override
@@ -185,8 +196,26 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() != OrderStatus.PENDING || !java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
         order.setStatus(OrderStatus.CANCELLED);
-        orderRepository.save(order);
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderStatusChanged(id, "CANCELLED", order.getOwnerEmail()));
+        CustomerOrder saved = orderRepository.save(order);
+        publishStatusChanged(saved);
+    }
+
+    private void publishStatusChanged(CustomerOrder order) {
+        SagaEvents.OrderStatusChanged event =
+                new SagaEvents.OrderStatusChanged(order.getId(), order.getStatus().name(), order.getOwnerEmail());
+        eventPublisher.publish(EventTopics.ORDER_EVENTS, order.getId(), event);
+        applicationEventPublisher.publishEvent(event);
+    }
+
+    private Page<CustomerOrder> fetchPageItems(Page<CustomerOrder> page, Pageable pageable) {
+        if (page.isEmpty()) {
+            return page;
+        }
+        List<Long> ids = page.getContent().stream().map(CustomerOrder::getId).toList();
+        Map<Long, CustomerOrder> ordersWithItems = orderRepository.findAllWithItemsByIdIn(ids).stream()
+                .collect(Collectors.toMap(CustomerOrder::getId, Function.identity(), (first, ignored) -> first));
+        List<CustomerOrder> orderedContent = ids.stream().map(ordersWithItems::get).toList();
+        return new PageImpl<>(orderedContent, pageable, page.getTotalElements());
     }
 
     private PreparedOrder prepare(OrderCreateRequest request) {

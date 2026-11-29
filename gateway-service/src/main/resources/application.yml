@@ -1,10 +1,17 @@
 server:
   port: ${SERVER_PORT:8080}
 spring:
+  main:
+    lazy-initialization: true
+  jmx:
+    enabled: false
   application:
     name: gateway-service
   cloud:
     gateway:
+      httpclient:
+        connect-timeout: 2000
+        response-timeout: 5s
       server:
         webflux:
           discovery:
@@ -15,32 +22,32 @@ spring:
               uri: lb://auth-service
               predicates:
                 - Path=/api/auth/**
-            - id: product-service
-              uri: lb://product-service
+            - id: catalog-service-products
+              uri: lb://catalog-service
               predicates:
                 - Path=/api/products,/api/products/**,/api/categories,/api/categories/**
-            - id: user-service
-              uri: lb://user-service
+            - id: auth-service-user-profile
+              uri: lb://auth-service
               predicates:
                 - Path=/api/users,/api/users/**
-            - id: cart-service
-              uri: lb://cart-service
+            - id: order-service-cart
+              uri: lb://order-service
               predicates:
                 - Path=/api/cart,/api/cart/**
             - id: order-service
               uri: lb://order-service
               predicates:
-                - Path=/api/orders,/api/orders/**,/api/admin/orders,/api/admin/orders/**
-            - id: inventory-service
-              uri: lb://inventory-service
+                - Path=/api/orders,/api/orders/**,/api/admin/orders,/api/admin/orders/**,/api/sales,/api/sales/**
+            - id: catalog-service-inventory
+              uri: lb://catalog-service
               predicates:
                 - Path=/api/inventory,/api/inventory/**
             - id: payment-service
               uri: lb://payment-service
               predicates:
                 - Path=/api/payments,/api/payments/**
-            - id: notification-service
-              uri: lb://notification-service
+            - id: order-service-notifications
+              uri: lb://order-service
               predicates:
                 - Path=/api/notifications,/api/notifications/**
           globalcors:

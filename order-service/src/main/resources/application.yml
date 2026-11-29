@@ -1,6 +1,13 @@
 server:
   port: ${SERVER_PORT:8087}
+  tomcat:
+    threads:
+      max: 20
 spring:
+  main:
+    lazy-initialization: true
+  jmx:
+    enabled: false
   application:
     name: order-service
   kafka:
@@ -8,20 +15,36 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        "[buffer.memory]": 4194304
+        "[max.block.ms]": 5000
+        "[enable.idempotence]": true
+        "[linger.ms]": 5
+        "[batch.size]": 16384
     consumer:
-      group-id: order-service
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      max-poll-records: 20
+      properties:
+        "[fetch.max.bytes]": 1048576
+        "[max.partition.fetch.bytes]": 1048576
   datasource:
     url: ${DB_URL:jdbc:h2:mem:ordersdb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL}
     username: ${DB_USERNAME:sa}
     password: ${DB_PASSWORD:}
     driver-class-name: ${DB_DRIVER:org.h2.Driver}
+    hikari:
+      maximum-pool-size: 5
+      connection-timeout: 5000
+      validation-timeout: 2000
+      idle-timeout: 300000
+      max-lifetime: 1200000
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: none
     open-in-view: false
+    show-sql: false
   flyway:
     baseline-on-migrate: true
     baseline-version: 0
@@ -37,5 +60,3 @@ app:
     secret: ${JWT_SECRET:VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
 management:
   endpoints.web.exposure.include: health,info
-springdoc:
-  api-docs.path: /v3/api-docs
