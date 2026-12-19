@@ -92,7 +92,7 @@ $env:APP_LOG_DIR = "logs"
 .\gradlew.bat :order-service:bootRun
 ```
 
-The service writes `<spring.application.name>-dd-MM-yyyy-log.txt` under `APP_LOG_DIR` (default `logs`). A restart on the same day appends to that day's file; a running service rolls to a new date-named file at midnight. Docker Compose enables this by default and stores files in the named `logs-data` volume mounted at `/logs`; the image creates that directory with the non-root service user's ownership, and Docker initializes the named volume from it. The same volume holds separate filenames for each service. Docker console logs remain available through `docker compose logs` and are capped at 10 MB per file, with three files retained.
+The service writes `<spring.application.name>-dd-MM-yyyy-log.txt` under `APP_LOG_DIR` (default `logs`). A restart on the same day appends to that day's file; a running service rolls to a new date-named file at midnight. File history is limited to 14 days and 300 MB per service. Docker Compose enables this by default and stores files in the named `logs-data` volume mounted at `/logs`; each image creates that directory as the non-root service user before Docker initializes the named volume from it. A named volume avoids host bind-mount UID/GID differences, and the shared volume holds separate filenames for each service. Docker console logs remain available through `docker compose logs` and are capped at 10 MB per file, with three files retained.
 
 To disable file logging in Compose, set `SPRING_PROFILES_ACTIVE=` in `.env`; console output remains enabled. To enable it locally, include `filelog` in `SPRING_PROFILES_ACTIVE` and set `APP_LOG_DIR` to a writable directory. All Java services use `Asia/Kolkata` as their JVM timezone for date-based log filenames and timestamps.
 
@@ -142,7 +142,7 @@ Springdoc/Swagger and the H2 fallback database are available to local `bootRun` 
 
 The Gradle build includes the six deployable Spring Boot services and the shared `event-contracts` module. Merged domains are built within `auth-service`, `catalog-service`, and `order-service`; the retired service modules are not included.
 
-The catalog service is restored under `backend/catalog-service`. The order service includes the database-backed cart under `backend/order-service/cart`. The shared `common-logging` project is present as a library module; current services use Spring Boot's built-in logging configuration and do not import additional classes from it.
+The catalog service is restored under `backend/catalog-service`. The order service includes the database-backed cart under `backend/order-service/cart`. The shared `common-logging` module supplies the optional Spring Boot Logback configuration used by all services.
 
 ```sh
 cd backend
