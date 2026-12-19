@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "E-commerce Microservices API",
-    "description": "API smoke collection. Requests use the API Gateway. Authentication, profiles, and addresses are handled by auth-service; products and inventory by catalog-service; cart, orders, sales, and notifications by order-service. Order, inventory, and payment Saga events remain asynchronous through Kafka. Set adminEmail and adminPassword from the root .env before using Login admin.",
+    "description": "API smoke collection. Requests use the API Gateway. All services return errors as {timestamp,status,code,message,path,traceId,fieldErrors}; see backend/openapi/error-responses.yaml. 5xx responses are generic and include a traceId for server-side logs. Authentication, profiles, and addresses are handled by auth-service; products and inventory by catalog-service; cart, orders, sales, and notifications by order-service. Order, inventory, and payment Saga events remain asynchronous through Kafka. Set adminEmail and adminPassword from the root .env before using Login admin.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -33,6 +33,65 @@
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
             "url": "{{baseUrl}}/api/notifications/capabilities"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Error contract examples",
+      "item": [
+        {
+          "name": "Validation error shape",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('validation uses the shared error shape', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const error = pm.response.json();",
+                  "  ['timestamp', 'status', 'code', 'message', 'path', 'traceId', 'fieldErrors'].forEach(key => pm.expect(error).to.have.property(key));",
+                  "  pm.expect(error.code).to.eql('VALIDATION_FAILED');",
+                  "  pm.expect(error.fieldErrors).to.be.an('array').that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"\",\"email\":\"not-an-email\",\"password\":\"x\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "Missing resource error shape",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('missing resource uses the shared error shape', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  const error = pm.response.json();",
+                  "  pm.expect(error.code).to.eql('NOT_FOUND');",
+                  "  pm.expect(error.fieldErrors).to.be.an('array');",
+                  "  pm.expect(error.traceId).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/9223372036854775807"
           }
         }
       ]

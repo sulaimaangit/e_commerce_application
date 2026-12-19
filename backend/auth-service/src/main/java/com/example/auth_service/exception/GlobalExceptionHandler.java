@@ -1,77 +1,122 @@
 package com.example.auth_service.exception;
 
-import java.time.Instant;
-import java.util.HashMap;
-import java.util.Map;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.BadCredentialsException;
 import io.jsonwebtoken.JwtException;
-import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.RestControllerAdvice;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
-        Map<String, String> fields = new HashMap<>();
-        ex.getBindingResult().getFieldErrors()
-                .forEach(error -> fields.put(error.getField(), error.getDefaultMessage()));
-
-        Map<String, Object> body = baseBody(HttpStatus.BAD_REQUEST, "Validation failed", request);
-        body.put("fields", fields);
-        return ResponseEntity.badRequest().body(body);
+    ResponseEntity<ApiErrorResponse> validation(MethodArgumentNotValidException exception,
+            HttpServletRequest request) {
+        List<ApiErrorResponse.FieldError> fields = exception.getBindingResult().getFieldErrors().stream()
+                .map(this::fieldError).toList();
+        return response(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Validation failed", request, fields);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    ResponseEntity<Map<String, Object>> handleMalformedRequest(HttpMessageNotReadableException ex, HttpServletRequest request) {
-        Map<String, Object> body = baseBody(HttpStatus.BAD_REQUEST, "Malformed request body", request);
-        return ResponseEntity.badRequest().body(body);
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
-        Map<String, Object> body = baseBody(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
-        return ResponseEntity.badRequest().body(body);
-    }
-
-    @ExceptionHandler(BadCredentialsException.class)
-    ResponseEntity<Map<String, Object>> handleBadCredentials(BadCredentialsException ex, HttpServletRequest request) {
-        Map<String, Object> body = baseBody(HttpStatus.UNAUTHORIZED, ex.getMessage(), request);
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(body);
-    }
-
-    @ExceptionHandler(JwtException.class)
-    ResponseEntity<Map<String, Object>> handleInvalidToken(JwtException ex, HttpServletRequest request) {
-        Map<String, Object> body = baseBody(HttpStatus.UNAUTHORIZED, "Invalid or expired refresh token", request);
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(body);
-    }
-
-    @ExceptionHandler(ResponseStatusException.class)
-    ResponseEntity<Map<String, Object>> handleResponseStatus(ResponseStatusException ex, HttpServletRequest request) {
-        HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
-        return ResponseEntity.status(status).body(baseBody(status,
-                ex.getReason() == null ? status.getReasonPhrase() : ex.getReason(), request));
+    ResponseEntity<ApiErrorResponse> malformed(HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Malformed request body", request, List.of());
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
-    ResponseEntity<Map<String, Object>> handleConstraintViolation(HttpServletRequest request) {
-        return ResponseEntity.badRequest().body(baseBody(HttpStatus.BAD_REQUEST,
-                "Invalid request parameters", request));
+    ResponseEntity<ApiErrorResponse> constraint(ConstraintViolationException exception, HttpServletRequest request) {
+        List<ApiErrorResponse.FieldError> fields = exception.getConstraintViolations().stream()
+                .map(violation -> new ApiErrorResponse.FieldError(violation.getPropertyPath().toString(),
+                        safeFieldMessage(violation.getMessage())))
+                .toList();
+        return response(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Invalid request parameters", request, fields);
     }
 
-    private Map<String, Object> baseBody(HttpStatus status, String message, HttpServletRequest request) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("timestamp", Instant.now());
-        body.put("status", status.value());
-        body.put("message", message);
-        body.put("path", request.getRequestURI());
-        return body;
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<ApiErrorResponse> illegalArgument(IllegalArgumentException exception, HttpServletRequest request) {
+        String message = exception.getMessage() == null ? "Invalid request" : exception.getMessage();
+        return response(HttpStatus.BAD_REQUEST, "BAD_REQUEST", message, request, List.of());
+    }
+
+    @ExceptionHandler(BadCredentialsException.class)
+    ResponseEntity<ApiErrorResponse> badCredentials(HttpServletRequest request) {
+        return response(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid email or password", request, List.of());
+    }
+
+    @ExceptionHandler(JwtException.class)
+    ResponseEntity<ApiErrorResponse> invalidToken(HttpServletRequest request) {
+        return response(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid or expired refresh token", request,
+                List.of());
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<ApiErrorResponse> status(ResponseStatusException exception, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
+        if (status == HttpStatus.INTERNAL_SERVER_ERROR) {
+            return internal(exception, request);
+        }
+        String message = status.is5xxServerError() || exception.getReason() == null
+                ? status.getReasonPhrase()
+                : exception.getReason();
+        return response(status, ApiErrorResponse.codeFor(status.value()), message, request, List.of());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ApiErrorResponse> conflict(HttpServletRequest request) {
+        return response(HttpStatus.CONFLICT, "CONFLICT", "Request conflicts with existing data", request, List.of());
+    }
+
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<ApiErrorResponse> unexpected(Exception exception, HttpServletRequest request) {
+        if (exception instanceof ErrorResponse errorResponse) {
+            HttpStatus status = HttpStatus.valueOf(errorResponse.getStatusCode().value());
+            if (status == HttpStatus.INTERNAL_SERVER_ERROR) {
+                return internal(exception, request);
+            }
+            String message = status.is5xxServerError() ? status.getReasonPhrase()
+                    : errorResponse.getBody().getDetail();
+            return response(status, ApiErrorResponse.codeFor(status.value()),
+                    message == null ? status.getReasonPhrase() : message, request, List.of());
+        }
+        return internal(exception, request);
+    }
+
+    private ResponseEntity<ApiErrorResponse> internal(Exception exception, HttpServletRequest request) {
+        ApiErrorResponse error = ApiErrorResponse.create(HttpStatus.INTERNAL_SERVER_ERROR.value(), "INTERNAL_ERROR",
+                "An unexpected error occurred", request.getRequestURI(), List.of());
+        log.error("Unhandled request error traceId={} path={}", error.traceId(), error.path(), exception);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).header("X-Trace-Id", error.traceId())
+                .body(error);
+    }
+
+    private ResponseEntity<ApiErrorResponse> response(HttpStatus status, String code, String message,
+            HttpServletRequest request, List<ApiErrorResponse.FieldError> fields) {
+        ApiErrorResponse error = ApiErrorResponse.create(status.value(), code, message, request.getRequestURI(),
+                fields);
+        return ResponseEntity.status(status).header("X-Trace-Id", error.traceId()).body(error);
+    }
+
+    private ApiErrorResponse.FieldError fieldError(FieldError error) {
+        return new ApiErrorResponse.FieldError(error.getField(), safeFieldMessage(error.getDefaultMessage()));
+    }
+
+    private String safeFieldMessage(String message) {
+        if (message == null || message.contains("java.") || message.contains("org.")
+                || message.toLowerCase().contains("class") || message.toLowerCase().contains("type")) {
+            return "Invalid value";
+        }
+        return message;
     }
 }

@@ -2,8 +2,12 @@ package com.example.order_service.security;
 
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import com.example.order_service.exception.ApiErrorResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.time.Instant;
+import java.util.List;
 import java.util.ArrayList;
 import java.util.Collection;
 import javax.crypto.SecretKey;
@@ -26,12 +30,13 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.http.MediaType;
 
 @Configuration
 public class OrderSecurityConfig {
     @Bean
     SecurityFilterChain orderSecurityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
-            JwtAuthenticationConverter converter) throws Exception {
+            JwtAuthenticationConverter converter, ObjectMapper objectMapper) throws Exception {
         return http.csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
@@ -43,9 +48,11 @@ public class OrderSecurityConfig {
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> writeError(
-                                request.getRequestURI(), response, HttpStatus.UNAUTHORIZED, "Unauthorized"))
+                                request, response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
+                                "Authentication is required", objectMapper))
                         .accessDeniedHandler((request, response, exception) -> writeError(
-                                request.getRequestURI(), response, HttpStatus.FORBIDDEN, "Forbidden")))
+                                request, response, HttpStatus.FORBIDDEN, "FORBIDDEN",
+                                "You are not allowed to perform this action", objectMapper)))
                 .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt
                         .decoder(jwtDecoder).jwtAuthenticationConverter(converter)))
                 .build();
@@ -75,12 +82,13 @@ public class OrderSecurityConfig {
         return converter;
     }
 
-    private void writeError(String path, jakarta.servlet.http.HttpServletResponse response,
-            HttpStatus status, String message) throws IOException {
+    private void writeError(HttpServletRequest request, HttpServletResponse response,
+            HttpStatus status, String code, String message, ObjectMapper objectMapper) throws IOException {
         response.setStatus(status.value());
-        response.setContentType("application/json");
-        String safePath = path.replace("\\", "\\\\").replace("\"", "\\\"");
-        response.getWriter().write("{\"timestamp\":\"" + Instant.now() + "\",\"status\":"
-                + status.value() + ",\"message\":\"" + message + "\",\"path\":\"" + safePath + "\"}");
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        ApiErrorResponse error = ApiErrorResponse.create(status.value(), code, message, request.getRequestURI(),
+                List.of());
+        response.setHeader("X-Trace-Id", error.traceId());
+        objectMapper.writeValue(response.getOutputStream(), error);
     }
 }
