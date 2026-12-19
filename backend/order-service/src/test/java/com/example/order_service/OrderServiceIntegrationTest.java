@@ -71,17 +71,20 @@ class OrderServiceIntegrationTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
-    void salesApiPersistsSalesInTheOrderDatabase() throws Exception {
+    @WithMockUser(username = "admin@example.com", roles = "ADMIN")
+    void adminCanListOrders() throws Exception {
+        when(productCatalogClient.findById(77L)).thenReturn(new ProductDetails(77L, "Book", "Description",
+                new BigDecimal("8.25"), 10, "Publisher", "Books", "Fiction", null));
         String request = """
-                {"customerId":7,"items":[{"productId":77,"productName":"Book","quantity":2,"unitPrice":8.25}]}
+                {"items":[{"productId":77,"quantity":2}]}
                 """;
-        mockMvc.perform(post("/api/sales").contentType(MediaType.APPLICATION_JSON).content(request))
+        mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.totalAmount").value(16.50))
                 .andExpect(jsonPath("$.items[0].productName").value("Book"));
-        mockMvc.perform(get("/api/sales"))
+        mockMvc.perform(get("/api/admin/orders"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].customerId").value(7));
+                .andExpect(jsonPath("$.content[0].totalAmount").value(16.50))
+                .andExpect(jsonPath("$.content[0].items[0].productName").value("Book"));
     }
 }

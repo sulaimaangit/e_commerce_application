@@ -7,11 +7,13 @@ import com.example.ecommerce.events.EventPublisher;
 import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@Lazy(false)
 @RequiredArgsConstructor
 public class CatalogSagaListener {
     private final CatalogService catalogService;

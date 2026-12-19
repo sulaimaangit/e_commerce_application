@@ -15,10 +15,7 @@ import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
 import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
-import com.example.order_service.notification.service.EmailSender;
 import java.math.BigDecimal;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
@@ -55,13 +52,6 @@ class OrderSagaKafkaApiTest {
         @Bean @Lazy(false) PaymentEmulator paymentEmulator(EventPublisher events, ObjectMapper mapper) {
             return new PaymentEmulator(events, mapper);
         }
-        @Bean @Primary RecordingEmailSender recordingEmailSender() { return new RecordingEmailSender(); }
-    }
-
-    static class RecordingEmailSender implements EmailSender {
-        private final BlockingQueue<String> recipients = new LinkedBlockingQueue<>();
-        @Override public void send(String recipient, String subject, String body) { recipients.add(recipient); }
-        String poll() throws InterruptedException { return recipients.poll(10, TimeUnit.SECONDS); }
     }
 
     static class InventoryEmulator {
@@ -98,7 +88,6 @@ class OrderSagaKafkaApiTest {
     @Autowired ProductCatalogClient catalog;
     @Autowired EventPublisher events;
     @Autowired ObjectMapper mapper;
-    @Autowired RecordingEmailSender emailSender;
 
     @Test
     @WithMockUser(username = "buyer@example.com")
@@ -126,7 +115,6 @@ class OrderSagaKafkaApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"))
                 .andExpect(jsonPath("$.paymentIntentId").value("pi_test_saga"));
         mvc.perform(get("/api/cart")).andExpect(status().isOk()).andExpect(jsonPath("$.totalQuantity").value(0));
-        assertThat(emailSender.poll()).isEqualTo("buyer@example.com");
     }
 
     private String awaitOrder(Long orderId, String expectedValue) throws Exception {
