@@ -102,6 +102,8 @@ The default payment provider is a local test stub. It returns an intent and clie
 
 The complete request set is in [backend/postman/e-commerce.postman_collection.json](backend/postman/e-commerce.postman_collection.json). Import it into Postman and use its collection variables. Requests go through the gateway at port 8080.
 
+All services and the gateway return errors using the shared [OpenAPI error contract](backend/openapi/error-responses.yaml): timestamp, HTTP status, stable code, safe message, path, trace ID, and a `fieldErrors` array. Internal details for 5xx responses are logged with the trace ID and are not returned to clients.
+
 The user, category, and sales list endpoints accept optional `page` (default `0`) and `size` (default `100`, maximum `100`) query parameters. Responses remain JSON arrays; request later pages by incrementing `page`.
 
 The gateway applies a local fixed-window limit of 10 login requests and 20 checkout requests per minute per remote IP. This is intentionally local to the single gateway instance; deployments behind a reverse proxy must configure trusted client-address forwarding or move rate limiting to that trusted edge.
