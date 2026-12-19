@@ -47,9 +47,11 @@ public class SecurityConfig {
                 )
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> errorResponseWriter.write(
-                                request, response, org.springframework.http.HttpStatus.UNAUTHORIZED, "Unauthorized"))
+                                request, response, org.springframework.http.HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
+                                "Authentication is required"))
                         .accessDeniedHandler((request, response, exception) -> errorResponseWriter.write(
-                                request, response, org.springframework.http.HttpStatus.FORBIDDEN, "Forbidden")))
+                                request, response, org.springframework.http.HttpStatus.FORBIDDEN, "FORBIDDEN",
+                                "You are not allowed to perform this action")))
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(jwtAuthenticationConverter)))
                 .build();

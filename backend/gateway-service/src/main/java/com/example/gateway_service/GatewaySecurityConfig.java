@@ -3,13 +3,13 @@ package com.example.gateway_service;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import javax.crypto.SecretKey;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -46,6 +46,7 @@ public class GatewaySecurityConfig {
 
     @Bean
     SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, ReactiveJwtDecoder jwtDecoder,
+                                                  ObjectMapper objectMapper,
                                                   Converter<Jwt, ? extends Mono<? extends AbstractAuthenticationToken>> jwtAuthenticationConverter) {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
@@ -62,9 +63,11 @@ public class GatewaySecurityConfig {
                         .anyExchange().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((exchange, exception) -> writeError(
-                                exchange, HttpStatus.UNAUTHORIZED, "Unauthorized"))
+                        exchange, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication is required",
+                        objectMapper))
                         .accessDeniedHandler((exchange, exception) -> writeError(
-                                exchange, HttpStatus.FORBIDDEN, "Forbidden")))
+                        exchange, HttpStatus.FORBIDDEN, "FORBIDDEN",
+                        "You are not allowed to perform this action", objectMapper)))
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt -> jwt
                         .jwtDecoder(jwtDecoder)
                         .jwtAuthenticationConverter(jwtAuthenticationConverter)))
@@ -97,14 +100,21 @@ public class GatewaySecurityConfig {
         return new ReactiveJwtAuthenticationConverterAdapter(converter);
     }
 
-    private Mono<Void> writeError(ServerWebExchange exchange, HttpStatus status, String message) {
+    private Mono<Void> writeError(ServerWebExchange exchange, HttpStatus status, String code, String message,
+            ObjectMapper objectMapper) {
         var response = exchange.getResponse();
+        ApiErrorResponse error = ApiErrorResponse.create(status.value(), code, message,
+                exchange.getRequest().getURI().getRawPath());
+        byte[] body;
+        try {
+            body = objectMapper.writeValueAsBytes(error);
+        } catch (JsonProcessingException exception) {
+            return Mono.error(exception);
+        }
         response.setStatusCode(status);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        String path = exchange.getRequest().getURI().getRawPath().replace("\\", "\\\\").replace("\"", "\\\"");
-        String body = "{\"timestamp\":\"" + Instant.now() + "\",\"status\":" + status.value()
-                + ",\"message\":\"" + message + "\",\"path\":\"" + path + "\"}";
-        DataBuffer buffer = response.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
+        response.getHeaders().set("X-Trace-Id", error.traceId());
+        DataBuffer buffer = response.bufferFactory().wrap(body);
         return response.writeWith(Mono.just(buffer));
     }
 
