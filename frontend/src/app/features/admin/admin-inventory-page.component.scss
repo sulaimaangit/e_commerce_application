@@ -1,0 +1,54 @@
+.page {
+  padding-block: 3rem;
+  max-width: 48rem;
+}
+.page h1 {
+  font-size: 2.7rem;
+  letter-spacing: -0.06em;
+}
+.page > p {
+  color: var(--muted);
+}
+.lookup {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1.2rem;
+  margin-top: 1.5rem;
+}
+.lookup label {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.lookup input {
+  min-height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  padding: 0.65rem;
+  background: #fff;
+}
+.lookup button {
+  justify-self: start;
+}
+.result {
+  margin-top: 1rem;
+  padding: 1rem;
+}
+.result div {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.result div:last-child {
+  border: 0;
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+  font-weight: 700;
+}
+.hint {
+  font-size: 0.82rem;
+}

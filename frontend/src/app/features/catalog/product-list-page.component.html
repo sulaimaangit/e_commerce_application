@@ -1,0 +1,65 @@
+<section class="container catalog">
+  <div class="crumb"><a routerLink="/">Home</a> / Shop</div>
+  <div class="intro">
+    <div>
+      <span class="eyebrow">The good stuff</span>
+      <h1>Shop the collection</h1>
+      <p>Everyday objects, chosen with care and made to last.</p>
+    </div>
+    <span class="count">{{ total() }} pieces</span>
+  </div>
+  <div class="toolbar">
+    <label class="search"
+      ><span class="sr-only">Search products</span
+      ><svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="10.8" cy="10.8" r="6.8" />
+        <path d="m16 16 5 5" /></svg
+      ><input [formControl]="search" placeholder="Search the collection" type="search" /></label
+    ><select
+      aria-label="Sort products"
+      [value]="sort()"
+      (change)="setSort($any($event.target).value)"
+    >
+      <option value="name">Name A–Z</option>
+      <option value="price-asc">Price: low to high</option>
+      <option value="price-desc">Price: high to low</option>
+    </select>
+  </div>
+  @if (loading()) {
+    <div class="grid">
+      @for (n of [1, 2, 3, 4, 5, 6]; track n) {
+        <div class="skeleton"></div>
+      }
+    </div>
+  } @else if (error()) {
+    <div class="empty">
+      <h2>We couldn't load the collection.</h2>
+      <p>{{ error() }}</p>
+      <button class="button" (click)="load()">Try again</button>
+    </div>
+  } @else if (!products().length) {
+    <div class="empty">
+      <h2>No pieces found</h2>
+      <p>Try another search, or browse everything.</p>
+      <button class="button button-secondary" (click)="search.setValue('')">Clear search</button>
+    </div>
+  } @else {
+    <div class="grid">
+      @for (product of products(); track product.id) {
+        <app-product-card [product]="product" />
+      }
+    </div>
+    <nav class="pagination" aria-label="Product pages">
+      <button class="button button-secondary" [disabled]="page() <= 0" (click)="go(page() - 1)">
+        ← Previous</button
+      ><span>Page {{ page() + 1 }} of {{ pages() }}</span
+      ><button
+        class="button button-secondary"
+        [disabled]="page() + 1 >= pages()"
+        (click)="go(page() + 1)"
+      >
+        Next →
+      </button>
+    </nav>
+  }
+</section>

@@ -1,0 +1,52 @@
+<section class="auth-wrap container">
+  <div class="auth-photo">
+    <span class="eyebrow">Make yourself at home</span>
+    <h1>Good things<br />are better<br />shared.</h1>
+    <p>Create an account to get started.</p>
+  </div>
+  <form class="auth-form" [formGroup]="form" (ngSubmit)="submit()">
+    <span class="eyebrow">A fresh start</span>
+    <h2>Create account</h2>
+    @if (error()) {
+      <div class="alert" role="alert">{{ error() }}</div>
+    }
+    <label
+      >Your name<input
+        formControlName="name"
+        autocomplete="name"
+        [attr.aria-invalid]="showError('name')"
+    /></label>
+    @if (showError('name')) {
+      <small class="error-text">Please enter your name.</small>
+    }
+    <label
+      >Email address<input
+        type="email"
+        formControlName="email"
+        autocomplete="email"
+        inputmode="email"
+        [attr.aria-invalid]="showError('email')"
+    /></label>
+    @if (showError('email')) {
+      <small class="error-text">Enter a valid email address.</small>
+    }
+    <label
+      >Password<span class="password-field"
+        ><input
+          [type]="showPassword() ? 'text' : 'password'"
+          formControlName="password"
+          autocomplete="new-password"
+        /><button type="button" class="show-button" (click)="showPassword.update((v) => !v)">
+          {{ showPassword() ? 'Hide' : 'Show' }}
+        </button></span
+      ></label
+    >
+    @if (showError('password')) {
+      <small class="error-text">Use at least 8 characters.</small>
+    }
+    <button class="button submit" type="submit" [disabled]="form.invalid || pending()">
+      {{ pending() ? 'Creating account…' : 'Create account' }}
+    </button>
+    <p class="switch">Already have an account? <a routerLink="/auth/login">Sign in</a></p>
+  </form>
+</section>

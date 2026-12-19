@@ -1,0 +1,13 @@
+.page {
+  padding-block: 4rem;
+}
+.page h1 {
+  font-size: 2.7rem;
+  letter-spacing: -0.06em;
+}
+.notice {
+  padding: 1.2rem;
+  background: white;
+  border-radius: var(--radius);
+  color: var(--muted);
+}

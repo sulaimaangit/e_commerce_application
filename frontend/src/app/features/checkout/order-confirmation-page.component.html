@@ -1,0 +1,54 @@
+<section class="container page">
+  <span class="eyebrow">Thank you</span>
+  <h1>Order update</h1>
+  @if (loading()) {
+    <p>Loading your order…</p>
+  } @else if (error()) {
+    <div class="notice" role="alert">
+      <p>{{ error() }}</p>
+      <button class="button button-secondary" (click)="loadOnce()">Try again</button>
+    </div>
+  } @else if (order(); as value) {
+    <div class="surface summary">
+      <div>
+        <span>Order</span><strong>#{{ value.id }}</strong>
+      </div>
+      <div>
+        <span>Status</span><strong>{{ value.status }}</strong>
+      </div>
+      <div>
+        <span>Total</span><strong>{{ value.totalAmount | currency: 'USD' }}</strong>
+      </div>
+      @for (item of value.items; track item.productId) {
+        <div class="item">
+          <span>{{ item.productName }} × {{ item.quantity }}</span
+          ><strong>{{ item.lineTotal | currency: 'USD' }}</strong>
+        </div>
+      }
+    </div>
+    @if (value.status === 'PENDING') {
+      <p class="hint">
+        We’re waiting for inventory and payment processing. This page checks again every 30 seconds
+        while it is open.
+      </p>
+    } @else if (value.status === 'CONFIRMED') {
+      <p class="success">Your order is confirmed.</p>
+    } @else if (value.status === 'CANCELLED') {
+      <p class="error-text">
+        This order could not be completed. Your cart may still contain its items.
+      </p>
+    }
+    @if (value.paymentIntentId) {
+      <a class="button button-secondary" [routerLink]="['/payment/result', value.id]"
+        >View payment status</a
+      >
+      @if (value.paymentClientSecret) {
+        <p class="hint">
+          A payment intent is ready. Completing card payment requires a Stripe publishable key and
+          Stripe.js, which are not configured in this frontend.
+        </p>
+      }
+    }
+  }
+  <a class="orders-link" routerLink="/orders">View all orders</a>
+</section>

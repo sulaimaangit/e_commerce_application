@@ -1,0 +1,30 @@
+.page {
+  padding-block: 4rem;
+  max-width: 48rem;
+}
+.page h1 {
+  font-size: 2.7rem;
+  letter-spacing: -0.06em;
+}
+.notice {
+  padding: 1.2rem;
+  background: white;
+  border-radius: var(--radius);
+  line-height: 1.7;
+  color: var(--muted);
+}
+.notice a {
+  color: var(--brand);
+  font-weight: 700;
+}
+.notice p {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+.total {
+  font-size: 1.1rem;
+}
+.hint {
+  font-size: 0.83rem;
+}

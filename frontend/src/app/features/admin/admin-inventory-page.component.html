@@ -1,0 +1,43 @@
+<section class="container page">
+  <span class="eyebrow">Catalog</span>
+  <h1>Inventory lookup</h1>
+  <p>Check available, reserved, and total stock for a product.</p>
+  <form class="surface lookup" (submit)="$event.preventDefault(); lookup()">
+    <label for="product-id">Product ID</label>
+    <input
+      id="product-id"
+      type="number"
+      min="1"
+      inputmode="numeric"
+      [value]="productId()"
+      (input)="setProductId($event)"
+    />
+    <button class="button" type="submit" [disabled]="productId() < 1 || loading()">
+      {{ loading() ? 'Checking…' : 'Check stock' }}
+    </button>
+  </form>
+  @if (error()) {
+    <p class="error-text" role="alert">{{ error() }}</p>
+  }
+  @if (stock(); as value) {
+    <dl class="surface result">
+      <div>
+        <dt>Product</dt>
+        <dd>#{{ value.productId }}</dd>
+      </div>
+      <div>
+        <dt>Available</dt>
+        <dd>{{ value.availableQuantity }}</dd>
+      </div>
+      <div>
+        <dt>Reserved</dt>
+        <dd>{{ value.reservedQuantity }}</dd>
+      </div>
+      <div>
+        <dt>Total</dt>
+        <dd>{{ value.totalQuantity }}</dd>
+      </div>
+    </dl>
+  }
+  <p class="hint">Stock adjustments are not supported by the backend yet.</p>
+</section>

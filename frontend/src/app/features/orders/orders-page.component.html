@@ -1,0 +1,24 @@
+<section class="container page">
+  <span class="eyebrow">Your account</span>
+  <h1>Your orders</h1>
+  @if (loading()) {
+    <p>Loading your orders…</p>
+  } @else if (error()) {
+    <p class="error-text">{{ error() }}</p>
+  } @else if (!orders().length) {
+    <div class="notice">
+      <p>No orders just yet.</p>
+      <a class="button" routerLink="/catalog">Find something useful</a>
+    </div>
+  } @else {
+    @for (order of orders(); track order.id) {
+      <a class="order surface" [routerLink]="['/orders', order.id]"
+        ><div>
+          <strong>Order #{{ order.id }}</strong
+          ><span>{{ order.createdAt | date: 'mediumDate' }} · {{ order.status }}</span>
+        </div>
+        <strong>{{ order.totalAmount | currency: 'USD' }}</strong></a
+      >
+    }
+  }
+</section>

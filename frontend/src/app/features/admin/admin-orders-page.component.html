@@ -1,0 +1,44 @@
+<section class="container page">
+  <span class="eyebrow">Operations</span>
+  <h1>Orders</h1>
+  @if (loading()) {
+    <p>Loading orders…</p>
+  } @else if (error()) {
+    <p class="error-text">{{ error() }}</p>
+  } @else if (!orders().length) {
+    <p>No orders yet.</p>
+  } @else {
+    @for (order of orders(); track order.id) {
+      <article class="surface order">
+        <div>
+          <strong>Order #{{ order.id }}</strong
+          ><small>{{ order.status }} · {{ order.totalAmount | currency: 'USD' }}</small>
+        </div>
+        <label
+          >Status<select
+            [value]="order.status"
+            (change)="update(order.id, $any($event.target).value)"
+            [disabled]="pending() === order.id"
+          >
+            <option>CONFIRMED</option>
+            <option>PACKED</option>
+            <option>SHIPPED</option>
+            <option>DELIVERED</option>
+          </select></label
+        >
+      </article>
+    }
+    <nav class="paging">
+      <button class="button button-secondary" [disabled]="page() === 0" (click)="load(page() - 1)">
+        Previous</button
+      ><span>Page {{ page() + 1 }} of {{ pages() }}</span
+      ><button
+        class="button button-secondary"
+        [disabled]="page() + 1 >= pages()"
+        (click)="load(page() + 1)"
+      >
+        Next
+      </button>
+    </nav>
+  }
+</section>

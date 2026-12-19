@@ -1,0 +1,21 @@
+<section class="container panel">
+  <span class="eyebrow">Your account</span>
+  <h1>Your profile</h1>
+  @if (loading()) {
+    <p>Loading your details…</p>
+  } @else if (error()) {
+    <p class="error-text">{{ error() }}</p>
+  } @else if (profile(); as user) {
+    <dl>
+      <div>
+        <dt>Name</dt>
+        <dd>{{ user.name }}</dd>
+      </div>
+      <div>
+        <dt>Email</dt>
+        <dd>{{ user.email }}</dd>
+      </div>
+    </dl>
+    <p class="hint">// TODO(phase-2): profile editing and address endpoints are not implemented.</p>
+  }
+</section>

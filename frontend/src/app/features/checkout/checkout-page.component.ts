@@ -9,73 +9,8 @@ import { OrderService } from '../orders/order.service';
   selector: 'app-checkout-page',
   imports: [RouterLink, CurrencyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: ` <section class="container page">
-    <span class="eyebrow">Almost yours</span>
-    <h1>Checkout</h1>
-    @if (loading()) {
-      <p>Loading your cart…</p>
-    } @else if (error()) {
-      <p class="error-text">{{ error() }}</p>
-    } @else if (cart(); as value) {
-      @if (!value.items.length) {
-        <div class="notice">
-          <p>Your cart is empty.</p>
-          <a routerLink="/catalog">Browse the collection</a>
-        </div>
-      } @else {
-        <div class="notice">
-          @for (item of value.items; track item.productId) {
-            <p>
-              <span>{{ item.productName }} × {{ item.quantity }}</span
-              ><strong>{{ item.lineTotal | currency: 'USD' }}</strong>
-            </p>
-          }
-          <hr />
-          <p class="total">
-            <span>Total</span><strong>{{ value.totalAmount | currency: 'USD' }}</strong>
-          </p>
-          <button class="button" [disabled]="pending()" (click)="placeOrder()">
-            {{ pending() ? 'Placing order…' : 'Place order' }}
-          </button>
-          <p class="hint">Payment is prepared by the backend after order placement.</p>
-        </div>
-      }
-    }
-  </section>`,
-  styles: [
-    `
-      .page {
-        padding-block: 4rem;
-        max-width: 48rem;
-      }
-      .page h1 {
-        font-size: 2.7rem;
-        letter-spacing: -0.06em;
-      }
-      .notice {
-        padding: 1.2rem;
-        background: white;
-        border-radius: var(--radius);
-        line-height: 1.7;
-        color: var(--muted);
-      }
-      .notice a {
-        color: var(--brand);
-        font-weight: 700;
-      }
-      .notice p {
-        display: flex;
-        justify-content: space-between;
-        gap: 0.8rem;
-      }
-      .total {
-        font-size: 1.1rem;
-      }
-      .hint {
-        font-size: 0.83rem;
-      }
-    `,
-  ],
+  templateUrl: './checkout-page.component.html',
+  styleUrl: './checkout-page.component.scss',
 })
 export class CheckoutPageComponent implements OnInit {
   private readonly cartService = inject(CartService);

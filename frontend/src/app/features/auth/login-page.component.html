@@ -1,0 +1,44 @@
+<section class="auth-wrap container">
+  <div class="auth-photo">
+    <span class="eyebrow">Welcome back</span>
+    <h1>A good day<br />starts here.</h1>
+    <p>Sign in to pick up where you left off.</p>
+  </div>
+  <form class="auth-form" [formGroup]="form" (ngSubmit)="submit()">
+    <span class="eyebrow">Your account</span>
+    <h2>Sign in</h2>
+    @if (error()) {
+      <div class="alert" role="alert">{{ error() }}</div>
+    }
+    <label
+      >Email address<input
+        type="email"
+        formControlName="email"
+        autocomplete="email"
+        inputmode="email"
+        [attr.aria-invalid]="showError('email')"
+    /></label>
+    @if (showError('email')) {
+      <small class="error-text">Enter a valid email address.</small>
+    }
+    <label
+      >Password<span class="password-field"
+        ><input
+          [type]="showPassword() ? 'text' : 'password'"
+          formControlName="password"
+          autocomplete="current-password"
+        /><button type="button" class="show-button" (click)="showPassword.update((v) => !v)">
+          {{ showPassword() ? 'Hide' : 'Show' }}
+        </button></span
+      ></label
+    >
+    @if (showError('password')) {
+      <small class="error-text">Password is required.</small>
+    }
+    <a class="forgot" routerLink="/auth/forgot-password">Forgot password?</a
+    ><button class="button submit" type="submit" [disabled]="form.invalid || pending()">
+      {{ pending() ? 'Signing in…' : 'Sign in' }}
+    </button>
+    <p class="switch">New to Field & Form? <a routerLink="/auth/register">Create an account</a></p>
+  </form>
+</section>

@@ -1,0 +1,18 @@
+<div class="quantity">
+  <button
+    type="button"
+    (click)="change(-1)"
+    [disabled]="value() <= min()"
+    aria-label="Decrease quantity"
+  >
+    −</button
+  ><output>{{ value() }}</output
+  ><button
+    type="button"
+    (click)="change(1)"
+    [disabled]="value() >= max()"
+    aria-label="Increase quantity"
+  >
+    +
+  </button>
+</div>

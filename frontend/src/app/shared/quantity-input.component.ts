@@ -2,48 +2,8 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 @Component({
   selector: 'app-quantity-input',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div class="quantity">
-    <button
-      type="button"
-      (click)="change(-1)"
-      [disabled]="value() <= min()"
-      aria-label="Decrease quantity"
-    >
-      −</button
-    ><output>{{ value() }}</output
-    ><button
-      type="button"
-      (click)="change(1)"
-      [disabled]="value() >= max()"
-      aria-label="Increase quantity"
-    >
-      +
-    </button>
-  </div>`,
-  styles: [
-    `
-      .quantity {
-        display: inline-flex;
-        align-items: center;
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        background: white;
-      }
-      .quantity button {
-        width: 2.5rem;
-        height: 2.5rem;
-        border: 0;
-        background: transparent;
-        font-size: 1.2rem;
-        cursor: pointer;
-      }
-      .quantity output {
-        min-width: 1.5rem;
-        text-align: center;
-        font-weight: 700;
-      }
-    `,
-  ],
+  templateUrl: './quantity-input.component.html',
+  styleUrl: './quantity-input.component.scss',
 })
 export class QuantityInputComponent {
   readonly value = input(1);

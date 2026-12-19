@@ -1,0 +1,22 @@
+<a class="card" [routerLink]="['/catalog', product().id]"
+  ><div class="image">
+    <img
+      [src]="product().imageUrl || fallback"
+      [alt]="product().name"
+      width="360"
+      height="320"
+      [attr.loading]="priority() ? 'eager' : 'lazy'"
+      [attr.fetchpriority]="priority() ? 'high' : 'auto'"
+      decoding="async"
+    /><span class="tag">{{ product().category }}</span>
+  </div>
+  <div class="details">
+    <span class="brand">{{ product().brand }}</span>
+    <h3>{{ product().name }}</h3>
+    <div class="price-row">
+      <strong>{{ product().price | currency: 'USD' : 'symbol' : '1.2-2' }}</strong><span>{{
+        product().stockQuantity > 0 ? 'In stock' : 'Out of stock'
+      }}</span>
+    </div>
+  </div></a
+>

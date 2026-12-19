@@ -1,0 +1,23 @@
+<section class="container page">
+  <a routerLink="/orders">← Your orders</a>
+  @if (loading()) {
+    <p>Loading order…</p>
+  } @else if (error()) {
+    <p class="error-text">{{ error() }}</p>
+  } @else if (order(); as value) {
+    <span class="eyebrow">Order #{{ value.id }}</span>
+    <h1>{{ value.status }}</h1>
+    <p>Placed {{ value.createdAt | date: 'medium' }}</p>
+    <div class="surface items">
+      @for (item of value.items; track item.productId) {
+        <div>
+          <span>{{ item.productName }} × {{ item.quantity }}</span
+          ><strong>{{ item.lineTotal | currency: 'USD' }}</strong>
+        </div>
+      }
+      <div class="total">
+        <span>Total</span><strong>{{ value.totalAmount | currency: 'USD' }}</strong>
+      </div>
+    </div>
+  }
+</section>

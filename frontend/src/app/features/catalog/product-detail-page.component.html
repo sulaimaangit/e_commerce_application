@@ -1,0 +1,72 @@
+<section class="container detail">
+  <a class="back" routerLink="/catalog">← Back to the collection</a>
+  @if (loading()) {
+    <div class="loading">Loading this piece…</div>
+  } @else if (error()) {
+    <div class="loading">
+      <h1>Piece not found</h1>
+      <p>{{ error() }}</p>
+    </div>
+  } @else if (product(); as item) {
+    <div class="product">
+      <div class="photo">
+        <img
+          [src]="item.imageUrl || fallback"
+          [alt]="item.name"
+          width="720"
+          height="720"
+          fetchpriority="high"
+          decoding="async"
+        />
+      </div>
+      <div class="copy">
+        <span class="eyebrow">{{ item.brand }} · {{ item.category }}</span>
+        <h1>{{ item.name }}</h1>
+        <strong class="price">{{ item.price | currency: 'USD' : 'symbol' : '1.2-2' }}</strong>
+        <p>
+          {{
+            item.description ||
+              'A thoughtful everyday piece, chosen for its quality and usefulness.'
+          }}
+        </p>
+        <p class="stock" [class.out]="item.stockQuantity < 1">
+          {{ item.stockQuantity > 0 ? 'In stock and ready to ship' : 'Currently unavailable' }}
+        </p>
+        @if (auth.isAuthenticated()) {
+          <button
+            class="button"
+            [disabled]="item.stockQuantity < 1 || adding()"
+            (click)="addToCart(item.id)"
+          >
+            {{ adding() ? 'Adding…' : item.stockQuantity > 0 ? 'Add to cart' : 'Out of stock' }}
+          </button>
+        } @else {
+          <a
+            class="button"
+            [routerLink]="['/auth/login']"
+            [queryParams]="{ returnUrl: '/catalog/' + item.id }"
+            >Sign in to add to cart</a
+          >
+        }
+        @if (message()) {
+          <p class="cart-message" role="status">{{ message() }}</p>
+        }
+        @if (cartError()) {
+          <p class="error-text" role="alert">{{ cartError() }}</p>
+        }
+        <dl>
+          <div>
+            <dt>Category</dt>
+            <dd>
+              {{ item.category }}<span>{{ item.subCategory }}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>Brand</dt>
+            <dd>{{ item.brand }}</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  }
+</section>

@@ -1,0 +1,62 @@
+<section class="container page">
+  <span class="eyebrow">Your picks</span>
+  <h1>Your cart</h1>
+  @if (loading()) {
+    <p>Loading your cart…</p>
+  } @else if (error()) {
+    <p class="error-text">{{ error() }}</p>
+    <button class="button" (click)="load()">Try again</button>
+  } @else if (!cart()?.items?.length) {
+    <div class="empty">
+      <p>Your cart is taking a little breather.</p>
+      <a class="button" routerLink="/catalog">Explore the collection</a>
+    </div>
+  } @else {
+    <div class="cart-list">
+      @for (item of cart()!.items; track item.productId) {
+        <article class="row">
+          <div class="product-line">
+            <a [routerLink]="['/catalog', item.productId]">{{ item.productName }}</a><small
+              >Qty {{ item.quantity }}</small
+            >
+          </div>
+          <div class="item-actions">
+            <strong>{{ item.lineTotal | currency: 'USD' }}</strong>
+            <button
+              class="text-button"
+              type="button"
+              (click)="addOne(item.productId)"
+              [disabled]="updating() !== null"
+            >
+              Add one
+            </button>
+          </div>
+        </article>
+      }
+      <div class="total">
+        <span>Subtotal</span><strong>{{ cart()!.totalAmount | currency: 'USD' }}</strong>
+      </div>
+      @if (confirmClear()) {
+        <div class="confirm-clear" role="group" aria-label="Confirm clearing the cart">
+          <span>Remove every item?</span>
+          <button class="text-button" type="button" (click)="clearCart()" [disabled]="clearing()">
+            {{ clearing() ? 'Clearing…' : 'Yes, clear cart' }}
+          </button>
+          <button
+            class="text-button"
+            type="button"
+            (click)="confirmClear.set(false)"
+            [disabled]="clearing()"
+          >
+            Keep items
+          </button>
+        </div>
+      } @else {
+        <button class="text-button clear-button" type="button" (click)="confirmClear.set(true)">
+          Clear cart
+        </button>
+      }
+      <a class="button" routerLink="/checkout">Continue to checkout</a>
+    </div>
+  }
+</section>
