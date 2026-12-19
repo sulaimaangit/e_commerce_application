@@ -47,14 +47,23 @@ class PaymentServiceIntegrationTest {
 
     @Test @WithMockUser(username = "payment-service", roles = "ADMIN")
     void createsPaymentIntentAndPersistsIt() throws Exception {
-        when(gateway.createIntent(77L, new BigDecimal("25.00"), "USD", "order-77-attempt-1"))
+        when(gateway.createIntent(77L, new BigDecimal("25.00"), "INR", "order-77-attempt-1"))
                 .thenReturn(new GatewayIntent("pi_test_77", "secret_77"));
         mvc.perform(post("/api/payments/internal/intents").contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"orderId":77,"ownerEmail":"buyer@example.com","amount":25.00,"currency":"USD","idempotencyKey":"order-77-attempt-1"}
+                                {"orderId":77,"ownerEmail":"buyer@example.com","amount":25.00,"currency":"INR","idempotencyKey":"order-77-attempt-1"}
                                 """))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.orderId").value(77))
                 .andExpect(jsonPath("$.gatewayIntentId").value("pi_test_77"))
                 .andExpect(jsonPath("$.status").value("REQUIRES_PAYMENT"));
+    }
+
+    @Test @WithMockUser(username = "payment-service", roles = "ADMIN")
+    void rejectsNonIndianPaymentCurrency() throws Exception {
+        mvc.perform(post("/api/payments/internal/intents").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"orderId":78,"ownerEmail":"buyer@example.com","amount":25.00,"currency":"USD","idempotencyKey":"order-78-attempt-1"}
+                                """))
+                .andExpect(status().isBadRequest());
     }
 }

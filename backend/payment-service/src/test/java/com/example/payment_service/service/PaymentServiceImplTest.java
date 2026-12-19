@@ -34,9 +34,9 @@ class PaymentServiceImplTest {
     @Test
     void createsIntentWithAmountAndReturnsExistingIntentForDuplicateKey() {
         PaymentCreateRequest request = new PaymentCreateRequest(15L, "buyer@example.com",
-                new BigDecimal("12.50"), "USD", "order-15-attempt-1");
+                new BigDecimal("12.50"), "INR", "order-15-attempt-1");
         when(payments.findByIdempotencyKey(request.idempotencyKey())).thenReturn(Optional.empty());
-        when(gateway.createIntent(15L, request.amount(), "USD", request.idempotencyKey()))
+        when(gateway.createIntent(15L, request.amount(), "INR", request.idempotencyKey()))
                 .thenReturn(new GatewayIntent("pi_test_15", "pi_secret_15"));
         when(payments.save(any(Payment.class))).thenAnswer(call -> call.getArgument(0));
         var created = service.createIntent(request);
@@ -46,12 +46,12 @@ class PaymentServiceImplTest {
 
         Payment existing = new Payment();
         existing.setOrderId(15L); existing.setOwnerEmail("buyer@example.com");
-        existing.setAmount(request.amount()); existing.setCurrency("USD");
+        existing.setAmount(request.amount()); existing.setCurrency("INR");
         existing.setStatus(PaymentStatus.REQUIRES_PAYMENT); existing.setGatewayIntentId("pi_test_15");
         existing.setClientSecret("pi_secret_15"); existing.setIdempotencyKey(request.idempotencyKey());
         when(payments.findByIdempotencyKey(request.idempotencyKey())).thenReturn(Optional.of(existing));
         assertThat(service.createIntent(request).gatewayIntentId()).isEqualTo("pi_test_15");
-        verify(gateway).createIntent(15L, request.amount(), "USD", request.idempotencyKey());
+        verify(gateway).createIntent(15L, request.amount(), "INR", request.idempotencyKey());
         verify(eventPublisher, never()).publish(any(), any(), any());
     }
 }
