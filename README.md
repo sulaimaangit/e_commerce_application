@@ -6,6 +6,8 @@ Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend. Services re
 
 The backend source, Gradle wrapper, services, Docker Compose file, Dockerfiles, and Postman assets are under `backend/`. The root contains this README, the root `.gitignore`, and Git metadata.
 
+The Angular application is under `frontend/`.
+
 ## Services
 
 | Service | Purpose | Container port | Compose host port |
@@ -146,6 +148,18 @@ cd backend
 ```
 
 `application.yml` defaults target local development infrastructure (`localhost` and H2 where configured). Compose overrides database, Kafka, and Eureka addresses for the container network.
+
+## Run the frontend
+
+The frontend is an Angular scaffold using routing and SCSS. From the repository root:
+
+```sh
+cd frontend
+npm install
+npm start
+```
+
+The development server runs at `http://localhost:4200/`. Run the backend separately from `backend/` using the Gradle or Docker Compose commands above.
 
 ## Event flow
 
