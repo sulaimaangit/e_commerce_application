@@ -140,7 +140,7 @@ Springdoc/Swagger and the H2 fallback database are available to local `bootRun` 
 
 The Gradle build includes the six deployable Spring Boot services and the shared `event-contracts` module. Merged domains are built within `auth-service`, `catalog-service`, and `order-service`; the retired service modules are not included.
 
-The catalog service is restored under `backend/catalog-service`. The current checkout still references `common-logging` in `settings.gradle`, but that project directory is absent; Gradle configuration remains blocked until that separate shared module is restored or the stale reference is removed deliberately.
+The catalog service is restored under `backend/catalog-service`. The order service includes the database-backed cart under `backend/order-service/cart`. The shared `common-logging` project is present as a library module; current services use Spring Boot's built-in logging configuration and do not import additional classes from it.
 
 ```sh
 cd backend
