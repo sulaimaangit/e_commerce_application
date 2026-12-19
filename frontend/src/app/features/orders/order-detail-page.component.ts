@@ -17,6 +17,10 @@ export class OrderDetailPageComponent implements OnInit {
   readonly order = signal<Order | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
+  readonly cancelling = signal(false);
+  readonly confirmCancel = signal(false);
+  readonly actionError = signal('');
+  readonly actionMessage = signal('');
   ngOnInit(): void {
     this.service.get(Number(this.route.snapshot.paramMap.get('id'))).subscribe({
       next: (order) => {
@@ -26,6 +30,34 @@ export class OrderDetailPageComponent implements OnInit {
       error: (error) => {
         this.error.set(error.message);
         this.loading.set(false);
+      },
+    });
+  }
+
+  canCancel(): boolean {
+    const status = this.order()?.status;
+    return status === 'PENDING' || status === 'CONFIRMED';
+  }
+
+  cancelOrder(): void {
+    const order = this.order();
+    if (!order || !this.canCancel() || this.cancelling()) return;
+
+    this.cancelling.set(true);
+    this.actionError.set('');
+    this.actionMessage.set('');
+    this.service.cancel(order.id).subscribe({
+      next: (cancelledOrder) => {
+        this.order.set(cancelledOrder);
+        this.confirmCancel.set(false);
+        this.actionMessage.set('Your order was cancelled.');
+        this.cancelling.set(false);
+      },
+      error: (error: { message?: string }) => {
+        this.actionError.set(
+          error.message || 'We could not cancel this order. Refresh and try again.',
+        );
+        this.cancelling.set(false);
       },
     });
   }

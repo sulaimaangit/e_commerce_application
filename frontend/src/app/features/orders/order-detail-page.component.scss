@@ -29,3 +29,28 @@
   border: 0;
   font-size: 1.1rem;
 }
+.order-actions {
+  margin-top: 1.5rem;
+}
+.cancel-confirm {
+  display: grid;
+  gap: 0.8rem;
+  max-width: 36rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: white;
+}
+.cancel-confirm p {
+  margin: 0;
+  line-height: 1.6;
+}
+.button-danger {
+  justify-self: start;
+  background: var(--danger);
+  color: white;
+}
+.success {
+  color: var(--brand);
+  font-weight: 700;
+}
