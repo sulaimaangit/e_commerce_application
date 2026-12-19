@@ -1,0 +1,4 @@
+// Shared logging module placeholder. The current services use Spring Boot's
+// built-in logging configuration and do not import classes from this module.
+tasks.named('bootJar') { enabled = false }
+tasks.named('jar') { enabled = true }
