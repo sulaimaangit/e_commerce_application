@@ -36,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 @Transactional
 public class OrderServiceImpl implements OrderService {
+    private static final String MARKET_CURRENCY = "INR";
     private final OrderRepository orderRepository;
     private final ProductCatalogClient productCatalogClient;
     private final EventPublisher eventPublisher;
@@ -53,7 +54,7 @@ public class OrderServiceImpl implements OrderService {
         saved.setPaymentAttemptKey("order-" + saved.getId() + "-attempt-1");
         saved = orderRepository.save(saved);
         eventPublisher.publish(EventTopics.ORDER_EVENTS, saved.getId(), new SagaEvents.OrderPlaced(saved.getId(),
-                ownerEmail, saved.getTotalAmount(), "USD", saved.getPaymentAttemptKey(), eventItems(saved)));
+                ownerEmail, saved.getTotalAmount(), MARKET_CURRENCY, saved.getPaymentAttemptKey(), eventItems(saved)));
         return saved;
     }
 
@@ -87,7 +88,7 @@ public class OrderServiceImpl implements OrderService {
         order.setPaymentAttemptKey("order-" + id + "-edit-" + UUID.randomUUID());
         CustomerOrder saved = orderRepository.saveAndFlush(order);
         eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderUpdated(id, ownerEmail,
-                saved.getTotalAmount(), "USD", saved.getPaymentAttemptKey(), previousPaymentId, eventItems(saved)));
+                saved.getTotalAmount(), MARKET_CURRENCY, saved.getPaymentAttemptKey(), previousPaymentId, eventItems(saved)));
         return saved;
     }
 
@@ -130,7 +131,7 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() == OrderStatus.PENDING && order.getPaymentIntentId() == null) {
             eventPublisher.publish(EventTopics.PAYMENT_EVENTS, id, new SagaEvents.PaymentIntentRequested(id,
-                    order.getOwnerEmail(), order.getTotalAmount(), "USD", order.getPaymentAttemptKey()));
+                    order.getOwnerEmail(), order.getTotalAmount(), MARKET_CURRENCY, order.getPaymentAttemptKey()));
         }
     }
 

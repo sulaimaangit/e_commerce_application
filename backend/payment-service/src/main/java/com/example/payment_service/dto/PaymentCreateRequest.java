@@ -12,5 +12,5 @@ import java.math.BigDecimal;
 
 public record PaymentCreateRequest(@NotNull @Positive Long orderId, @NotBlank @Email String ownerEmail,
         @NotNull @DecimalMin("0.01") @Digits(integer = 10, fraction = 2) BigDecimal amount,
-        @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency,
+        @NotBlank @Pattern(regexp = "INR") String currency,
         @NotBlank @Size(max = 128) String idempotencyKey) { }
