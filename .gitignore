@@ -44,6 +44,11 @@ logs/
 .DS_Store
 Thumbs.db
 
+# Backend generated files
+backend/.gradle/
+backend/**/build/
+backend/logs/
+
 # README files
 README
 README.*

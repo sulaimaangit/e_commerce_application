@@ -2,6 +2,10 @@
 
 Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend. Services register with Eureka, use a shared development PostgreSQL server with a separate database per data-owning service, and exchange Saga events through Kafka. Cart data is stored in the order database. Use the API Gateway at `http://localhost:8080` for application requests.
 
+## Repository layout
+
+The backend source, Gradle wrapper, services, Docker Compose file, Dockerfiles, and Postman assets are under `backend/`. The root contains this README, the root `.gitignore`, and Git metadata.
+
 ## Services
 
 | Service | Purpose | Container port | Compose host port |
@@ -26,23 +30,10 @@ PostgreSQL is one container hosting four active databases: `Users`, `Catalog`, `
 
 ## Start the full stack
 
-From the repository root:
-
-Copy `.env.example` to `.env` and replace its example credentials before starting the stack.
-
-PowerShell:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-macOS/Linux:
+From the repository root, create `backend/.env` using the variables shown in the Development configuration section below.
 
 ```sh
-cp .env.example .env
-```
-
-```sh
+cd backend
 docker compose config --quiet
 docker compose up --build -d
 docker compose ps
@@ -105,7 +96,7 @@ The default payment provider is a local test stub. It returns an intent and clie
 
 ## API quick start
 
-The complete request set is in [postman/e-commerce.postman_collection.json](postman/e-commerce.postman_collection.json). Import it into Postman and use its collection variables. Requests go through the gateway at port 8080.
+The complete request set is in [backend/postman/e-commerce.postman_collection.json](backend/postman/e-commerce.postman_collection.json). Import it into Postman and use its collection variables. Requests go through the gateway at port 8080.
 
 The user, category, and sales list endpoints accept optional `page` (default `0`) and `size` (default `100`, maximum `100`) query parameters. Responses remain JSON arrays; request later pages by incrementing `page`.
 
@@ -130,12 +121,14 @@ The Postman collection also includes profile/address, cart, product search, orde
 ## Build and test without Docker
 
 ```sh
+cd backend
 ./gradlew build
 ```
 
 On Windows PowerShell:
 
 ```powershell
+Set-Location backend
 .\gradlew.bat build
 ```
 
@@ -145,7 +138,10 @@ Springdoc/Swagger and the H2 fallback database are available to local `bootRun` 
 
 The Gradle build includes the six deployable Spring Boot services and the shared `event-contracts` module. Merged domains are built within `auth-service`, `catalog-service`, and `order-service`; the retired service modules are not included.
 
+Known repository issue: the current checkout references `catalog-service` in `settings.gradle` and `docker-compose.yml`, but its directory and Dockerfile are absent. Until that service is restored, the Gradle build cannot be configured successfully and the catalog image cannot be built.
+
 ```sh
+cd backend
 ./gradlew :order-service:bootRun
 ```
 
