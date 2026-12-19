@@ -35,6 +35,11 @@ export const ADMIN_ROUTES: Routes = [
       import('./admin-orders-page.component').then((page) => page.AdminOrdersPageComponent),
   },
   {
+    path: 'users',
+    loadComponent: () =>
+      import('./admin-users-page.component').then((page) => page.AdminUsersPageComponent),
+  },
+  {
     path: 'sales',
     loadComponent: () =>
       import('./admin-sales-page.component').then((page) => page.AdminSalesPageComponent),

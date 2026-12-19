@@ -1,0 +1,55 @@
+.page {
+  padding-block: 3rem;
+  max-width: 64rem;
+}
+.page h1 {
+  margin-bottom: 0.5rem;
+  font-size: 2.7rem;
+  letter-spacing: -0.06em;
+}
+.count {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.user-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 1rem;
+  margin-block: 0.7rem;
+  padding: 1rem;
+}
+.identity strong,
+.identity span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.identity span,
+.user-row time {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.role {
+  border-radius: 999px;
+  padding: 0.3rem 0.6rem;
+  background: #e9ede4;
+  color: var(--brand);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+@media (max-width: 600px) {
+  .user-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .user-row time {
+    grid-column: 1 / -1;
+  }
+}
