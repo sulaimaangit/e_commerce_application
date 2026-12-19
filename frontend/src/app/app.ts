@@ -1,12 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { ShellComponent } from './core/layout/shell.component';
 
 @Component({
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, ShellComponent],
   selector: 'app-root',
-  styleUrl: './app.scss',
-  templateUrl: './app.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: '<app-shell><router-outlet /></app-shell>',
 })
-export class App {
-  protected readonly title = signal('ecommerce-ui');
-}
+export class App {}
