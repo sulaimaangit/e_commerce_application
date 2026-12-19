@@ -163,7 +163,7 @@ npm start
 
 Open `http://localhost:4200/`. The customer routes include the home page, catalog, product detail, sign-in, and registration. Account, cart, checkout, order, payment, notification, and admin routes are also present; screens that need backend endpoints that do not exist are labeled as phase 2 in the UI and source.
 
-Create an optimized production build with `npm run build`; files are written to `frontend/dist/ecommerce-ui/browser`. The production Angular budget currently caps the initial bundle at 320 KB raw, and any component stylesheet at 8 KB warning / 12 KB error. Angular's build output also reports compressed transfer estimates.
+Create an optimized production build with `npm run build`; files are written to `frontend/dist/ecommerce-ui/browser`. Angular's production budgets cap the initial bundle at 320 KB raw, any emitted JavaScript file at 51 KB raw, and a component stylesheet at 8 KB warning / 12 KB error. A dependency-free post-build check also gzips the entry scripts and each lazy chunk, failing above 150 KB initial JavaScript or 50 KB for any lazy JavaScript chunk.
 
 Build the small Nginx image from the repository root with:
 
