@@ -140,7 +140,7 @@ Springdoc/Swagger and the H2 fallback database are available to local `bootRun` 
 
 The Gradle build includes the six deployable Spring Boot services and the shared `event-contracts` module. Merged domains are built within `auth-service`, `catalog-service`, and `order-service`; the retired service modules are not included.
 
-Known repository issue: the current checkout references `catalog-service` in `settings.gradle` and `docker-compose.yml`, but its directory and Dockerfile are absent. Until that service is restored, the Gradle build cannot be configured successfully and the catalog image cannot be built.
+The catalog service is restored under `backend/catalog-service`. The current checkout still references `common-logging` in `settings.gradle`, but that project directory is absent; Gradle configuration remains blocked until that separate shared module is restored or the stale reference is removed deliberately.
 
 ```sh
 cd backend
