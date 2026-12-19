@@ -1,0 +1,43 @@
+.page {
+  padding-block: 3rem;
+  max-width: 42rem;
+}
+.page > a {
+  display: block;
+  margin-bottom: 1.5rem;
+  color: var(--brand);
+  font-weight: 700;
+  text-decoration: none;
+}
+.page h1 {
+  font-size: 2.7rem;
+  letter-spacing: -0.06em;
+}
+.intro {
+  color: var(--muted);
+}
+.form {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1.2rem;
+}
+.form label {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.form input,
+.form textarea {
+  min-height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  padding: 0.65rem;
+  background: white;
+}
+.field-error {
+  color: var(--danger);
+  font-size: 0.8rem;
+}
+.success {
+  color: var(--brand);
+  font-weight: 700;
+}
