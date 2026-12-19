@@ -1,0 +1,83 @@
+package com.example.order_service.cart.service;
+
+import com.example.order_service.cart.dto.CartItemResponse;
+import com.example.order_service.cart.dto.CartResponse;
+import com.example.order_service.cart.entity.CartItem;
+import com.example.order_service.cart.repository.CartItemRepository;
+import com.example.order_service.client.ProductCatalogClient;
+import com.example.order_service.client.ProductDetails;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class CartService {
+    private final CartItemRepository cartItemRepository;
+    private final ProductCatalogClient productCatalogClient;
+
+    public CartResponse add(String ownerEmail, Long productId, int quantity) {
+        if (quantity < 1 || quantity > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "quantity must be between 1 and 100");
+        }
+        ProductDetails product = product(productId);
+        CartItem item = cartItemRepository.findAllByOwnerEmailOrderByIdAsc(ownerEmail).stream()
+                .filter(existing -> existing.getProductId().equals(productId)).findFirst().orElseGet(() -> {
+                    CartItem created = new CartItem();
+                    created.setOwnerEmail(ownerEmail);
+                    created.setProductId(productId);
+                    return created;
+                });
+        try {
+            item.setQuantity(Math.addExact(item.getQuantity(), quantity));
+        } catch (ArithmeticException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cart quantity is too large");
+        }
+        cartItemRepository.save(item);
+        return get(ownerEmail);
+    }
+
+    @Transactional(readOnly = true)
+    public CartResponse get(String ownerEmail) {
+        List<CartItemResponse> responses = new ArrayList<>();
+        int totalQuantity = 0;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        for (CartItem item : cartItemRepository.findAllByOwnerEmailOrderByIdAsc(ownerEmail)) {
+            ProductDetails product = product(item.getProductId());
+            CartItemResponse response = CartItemResponse.from(item.getProductId(), item.getQuantity(), product);
+            responses.add(response);
+            totalQuantity = Math.addExact(totalQuantity, item.getQuantity());
+            totalAmount = totalAmount.add(response.lineTotal());
+        }
+        return new CartResponse(List.copyOf(responses), totalQuantity, totalAmount);
+    }
+
+    public void clear(String ownerEmail) {
+        cartItemRepository.deleteAllByOwnerEmail(ownerEmail);
+    }
+
+    private ProductDetails product(Long productId) {
+        try {
+            ProductDetails product = productCatalogClient.findById(productId);
+            if (product == null || product.name() == null || product.price() == null || product.price().signum() <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Product service returned invalid data");
+            }
+            return product;
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 404) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found");
+            }
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Product lookup failed");
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Product lookup failed");
+        }
+    }
+}
