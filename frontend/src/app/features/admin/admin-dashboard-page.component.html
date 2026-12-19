@@ -1,5 +1,57 @@
 <section class="container page">
   <span class="eyebrow">Field & Form</span>
   <h1>Admin dashboard</h1>
-  <p>// TODO(phase-2): sales summary endpoint is routed but not implemented.</p>
+  <p class="intro">A quick view of the catalog and latest orders.</p>
+
+  <div class="stats">
+    <article class="surface stat">
+      <span>Products</span>
+      @if (productsLoading()) {
+        <strong>Loading…</strong>
+      } @else if (productsError()) {
+        <strong class="error-text">Unavailable</strong>
+      } @else {
+        <strong>{{ productCount() }}</strong>
+      }
+      <a routerLink="/admin/products">Manage products</a>
+      @if (productsError()) {
+        <small class="error-text">{{ productsError() }}</small>
+      }
+    </article>
+    <article class="surface stat">
+      <span>Orders</span>
+      @if (ordersLoading()) {
+        <strong>Loading…</strong>
+      } @else if (ordersError()) {
+        <strong class="error-text">Unavailable</strong>
+      } @else {
+        <strong>{{ orderCount() }}</strong>
+      }
+      <a routerLink="/admin/orders">Review orders</a>
+    </article>
+  </div>
+
+  <div class="section-head">
+    <h2>Recent orders</h2>
+    <a routerLink="/admin/orders">All orders</a>
+  </div>
+  @if (ordersLoading()) {
+    <p>Loading recent orders…</p>
+  } @else if (ordersError()) {
+    <p class="error-text" role="alert">{{ ordersError() }}</p>
+  } @else if (!recentOrders().length) {
+    <p class="empty">There are no orders yet.</p>
+  } @else {
+    @for (order of recentOrders(); track order.id) {
+      <article class="surface order-row">
+        <div>
+          <strong>Order #{{ order.id }}</strong>
+          <small>{{ order.createdAt | date: 'mediumDate' }} · {{ order.status }}</small>
+        </div>
+        <strong>{{ order.totalAmount | currency: 'USD' }}</strong>
+      </article>
+    }
+  }
+
+  <p class="note">Sales totals will appear when the backend provides a sales reporting endpoint.</p>
 </section>

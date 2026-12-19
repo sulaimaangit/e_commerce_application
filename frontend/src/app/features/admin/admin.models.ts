@@ -4,3 +4,22 @@ export interface InventoryStock {
   reservedQuantity: number;
   totalQuantity: number;
 }
+
+export interface ProductCreateRequest {
+  name: string;
+  description: string;
+  price: number;
+  stockQuantity: number;
+  brand: string;
+  category: string;
+  subCategory: string;
+  imageUrl: string;
+}
+
+export interface CategoryCreateRequest {
+  name: string;
+  description: string;
+}
+
+export type OrderStatus =
+  'PENDING' | 'CONFIRMED' | 'PACKED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';

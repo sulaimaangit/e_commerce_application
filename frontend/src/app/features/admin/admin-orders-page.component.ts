@@ -1,11 +1,12 @@
-import { CurrencyPipe } from '@angular/common';
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { Order, Page } from '../../core/models/api.models';
 import { AdminService } from './admin.service';
+import { OrderStatus } from './admin.models';
 
 @Component({
   selector: 'app-admin-orders-page',
-  imports: [CurrencyPipe],
+  imports: [CurrencyPipe, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-orders-page.component.html',
   styleUrl: './admin-orders-page.component.scss',
@@ -37,8 +38,10 @@ export class AdminOrdersPageComponent implements OnInit {
       },
     });
   }
-  update(id: number, status: string): void {
+  update(id: number, status: OrderStatus): void {
+    if (this.pending() !== null) return;
     this.pending.set(id);
+    this.error.set('');
     this.service.updateOrder(id, status).subscribe({
       next: () => {
         this.pending.set(null);
@@ -49,5 +52,18 @@ export class AdminOrdersPageComponent implements OnInit {
         this.pending.set(null);
       },
     });
+  }
+
+  nextStatus(status: string): OrderStatus | null {
+    switch (status) {
+      case 'CONFIRMED':
+        return 'PACKED';
+      case 'PACKED':
+        return 'SHIPPED';
+      case 'SHIPPED':
+        return 'DELIVERED';
+      default:
+        return null;
+    }
   }
 }

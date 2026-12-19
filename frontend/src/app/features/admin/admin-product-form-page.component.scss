@@ -24,6 +24,16 @@
   font-size: 0.85rem;
   font-weight: 700;
 }
+.field {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+}
+.field-error {
+  color: var(--danger);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
 .form input,
 .form textarea {
   min-height: 2.75rem;
