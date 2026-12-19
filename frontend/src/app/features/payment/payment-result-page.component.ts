@@ -1,8 +1,17 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  inject,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Payment } from '../../core/models/api.models';
 import { PaymentService } from './payment.service';
+import { EMPTY, catchError, exhaustMap, filter, takeWhile, tap, timer } from 'rxjs';
 
 @Component({
   selector: 'app-payment-result-page',
@@ -13,14 +22,26 @@ import { PaymentService } from './payment.service';
     <h1>Payment update</h1>
     @if (loading()) {
       <p>Checking payment…</p>
-    } @else if (error()) {
-      <p class="error-text">{{ error() }}</p>
-    } @else if (payment(); as value) {
-      <div class="surface payment">
-        <strong>{{ value.status }}</strong
-        ><span>{{ value.amount | currency: value.currency }}</span
-        ><small>Updated {{ value.createdAt | date: 'medium' }}</small>
-      </div>
+    } @else {
+      @if (error()) {
+        <p class="error-text" role="status">{{ error() }}</p>
+      }
+      @if (payment(); as value) {
+        <div class="surface payment">
+          <strong>{{ value.status }}</strong><span>{{
+            value.amount | currency: value.currency
+          }}</span
+          ><small>Updated {{ value.createdAt | date: 'medium' }}</small>
+        </div>
+        @if (value.status === 'REQUIRES_PAYMENT') {
+          <p class="hint">
+            The payment intent is ready, but this frontend has no Stripe publishable key or
+            Stripe.js card form configured.
+          </p>
+        }
+      } @else {
+        <p>Payment setup is still in progress. We’ll check again while this page is open.</p>
+      }
     }
   </section>`,
   styles: [
@@ -55,25 +76,42 @@ import { PaymentService } from './payment.service';
       .payment small {
         color: var(--muted);
       }
+      .hint {
+        color: var(--muted);
+        line-height: 1.6;
+      }
     `,
   ],
 })
 export class PaymentResultPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(PaymentService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly payment = signal<Payment | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
   ngOnInit(): void {
-    this.service.getForOrder(Number(this.route.snapshot.paramMap.get('orderId'))).subscribe({
-      next: (value) => {
-        this.payment.set(value);
-        this.loading.set(false);
-      },
-      error: (error) => {
-        this.error.set(error.message);
-        this.loading.set(false);
-      },
-    });
+    const orderId = Number(this.route.snapshot.paramMap.get('orderId'));
+    timer(0, 30_000)
+      .pipe(
+        filter(() => document.visibilityState === 'visible'),
+        exhaustMap(() =>
+          this.service.getForOrder(orderId).pipe(
+            tap((payment) => {
+              this.payment.set(payment);
+              this.error.set('');
+              this.loading.set(false);
+            }),
+            catchError((error: { message?: string }) => {
+              this.error.set(error.message || 'Payment is not available yet.');
+              this.loading.set(false);
+              return EMPTY;
+            }),
+          ),
+        ),
+        takeWhile((payment) => payment.status === 'REQUIRES_PAYMENT', true),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
   }
 }

@@ -3,6 +3,8 @@ import { CurrencyPipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Product } from '../../core/models/api.models';
 import { ProductService } from './product.service';
+import { CartService } from '../cart/cart.service';
+import { AuthState } from '../../core/services/auth-state.service';
 
 @Component({
   selector: 'app-product-detail-page',
@@ -42,10 +44,28 @@ import { ProductService } from './product.service';
           <p class="stock" [class.out]="item.stockQuantity < 1">
             {{ item.stockQuantity > 0 ? 'In stock and ready to ship' : 'Currently unavailable' }}
           </p>
-          <button class="button" disabled aria-describedby="cart-note">Add to cart</button
-          ><small id="cart-note" class="note"
-            >Sign in and add this piece from your cart after cart actions are connected.</small
-          >
+          @if (auth.isAuthenticated()) {
+            <button
+              class="button"
+              [disabled]="item.stockQuantity < 1 || adding()"
+              (click)="addToCart(item.id)"
+            >
+              {{ adding() ? 'Adding…' : item.stockQuantity > 0 ? 'Add to cart' : 'Out of stock' }}
+            </button>
+          } @else {
+            <a
+              class="button"
+              [routerLink]="['/auth/login']"
+              [queryParams]="{ returnUrl: '/catalog/' + item.id }"
+              >Sign in to add to cart</a
+            >
+          }
+          @if (message()) {
+            <p class="cart-message" role="status">{{ message() }}</p>
+          }
+          @if (cartError()) {
+            <p class="error-text" role="alert">{{ cartError() }}</p>
+          }
           <dl>
             <div>
               <dt>Category</dt>
@@ -114,11 +134,9 @@ import { ProductService } from './product.service';
       .stock.out {
         color: var(--danger) !important;
       }
-      .note {
-        display: block;
-        color: var(--muted);
-        margin-top: 0.6rem;
-        max-width: 20rem;
+      .cart-message {
+        color: var(--brand) !important;
+        font-weight: 700;
       }
       dl {
         border-top: 1px solid var(--line);
@@ -168,9 +186,14 @@ import { ProductService } from './product.service';
 export class ProductDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(ProductService);
+  private readonly cart = inject(CartService);
+  readonly auth = inject(AuthState);
   readonly product = signal<Product | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
+  readonly adding = signal(false);
+  readonly message = signal('');
+  readonly cartError = signal('');
   readonly fallback =
     'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"%3E%3Crect width="600" height="600" fill="%23e8ece3"/%3E%3C/svg%3E';
   ngOnInit(): void {
@@ -183,6 +206,22 @@ export class ProductDetailPageComponent implements OnInit {
       error: (e) => {
         this.error.set(e.message);
         this.loading.set(false);
+      },
+    });
+  }
+  addToCart(productId: number): void {
+    if (this.adding()) return;
+    this.adding.set(true);
+    this.message.set('');
+    this.cartError.set('');
+    this.cart.add(productId, 1).subscribe({
+      next: () => {
+        this.adding.set(false);
+        this.message.set('Added to your cart.');
+      },
+      error: (error) => {
+        this.adding.set(false);
+        this.cartError.set(error.message);
       },
     });
   }

@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-payment-page',
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<section class="container page">
     <span class="eyebrow">Payment</span>
@@ -10,6 +12,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
       Payment intents are created by the backend after inventory is reserved. Open an order to
       review its current payment status.
     </p>
+    <a class="button button-secondary" routerLink="/orders">View your orders</a>
   </section>`,
   styles: [
     `
