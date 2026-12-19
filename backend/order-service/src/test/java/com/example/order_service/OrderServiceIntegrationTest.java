@@ -1,9 +1,16 @@
 package com.example.order_service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,6 +18,12 @@ import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
 import com.example.ecommerce.events.EventPublisher;
 import java.math.BigDecimal;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,10 +36,10 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import static org.mockito.Mockito.mock;
 
 @SpringBootTest(properties = {"eureka.client.enabled=false", "spring.kafka.listener.auto-startup=false",
         "spring.kafka.admin.auto-create=false"})
@@ -54,6 +67,7 @@ class OrderServiceIntegrationTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired ProductCatalogClient productCatalogClient;
+    @Autowired EventPublisher eventPublisher;
 
     @Test
     @WithMockUser(username = "buyer@example.com")
@@ -86,5 +100,84 @@ class OrderServiceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].totalAmount").value(16.50))
                 .andExpect(jsonPath("$.content[0].items[0].productName").value("Book"));
+    }
+
+    @Test
+    void duplicateOrderRequestReplaysStoredResponseWithoutPublishingAgain() throws Exception {
+        when(productCatalogClient.findById(77L)).thenReturn(new ProductDetails(77L, "Book", "Description",
+                new BigDecimal("8.25"), 10, "Publisher", "Books", "Fiction", null));
+        clearInvocations(eventPublisher, productCatalogClient);
+        UUID key = UUID.randomUUID();
+        String request = """
+                {"items":[{"productId":77,"quantity":2}]}
+                """;
+
+        MvcResult first = createOrder(key, request);
+        MvcResult repeated = createOrder(key, request);
+
+        assertThat(first.getResponse().getStatus()).isEqualTo(201);
+        assertThat(repeated.getResponse().getStatus()).isEqualTo(201);
+        assertThat(repeated.getResponse().getContentAsString())
+                .isEqualTo(first.getResponse().getContentAsString());
+        verify(productCatalogClient, times(1)).findById(77L);
+        verify(eventPublisher, times(1)).publish(any(), any(), any());
+    }
+
+    @Test
+    void reusingOrderKeyForDifferentRequestReturns422() throws Exception {
+        when(productCatalogClient.findById(77L)).thenReturn(new ProductDetails(77L, "Book", "Description",
+                new BigDecimal("8.25"), 10, "Publisher", "Books", "Fiction", null));
+        clearInvocations(productCatalogClient);
+        UUID key = UUID.randomUUID();
+
+        createOrder(key, "{\"items\":[{\"productId\":77,\"quantity\":2}]}");
+        mockMvc.perform(post("/api/orders").with(user("buyer@example.com"))
+                        .header("Idempotency-Key", key.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"productId\":77,\"quantity\":3}]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+        verify(productCatalogClient, times(1)).findById(77L);
+    }
+
+    @Test
+    void concurrentDuplicateOrderRequestReturnsRetryableConflict() throws Exception {
+        CountDownLatch catalogEntered = new CountDownLatch(1);
+        CountDownLatch allowCatalogResponse = new CountDownLatch(1);
+        when(productCatalogClient.findById(77L)).thenAnswer(invocation -> {
+            catalogEntered.countDown();
+            if (!allowCatalogResponse.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Timed out waiting to release order test");
+            }
+            return new ProductDetails(77L, "Book", "Description", new BigDecimal("8.25"), 10,
+                    "Publisher", "Books", "Fiction", null);
+        });
+        UUID key = UUID.randomUUID();
+        String request = "{\"items\":[{\"productId\":77,\"quantity\":2}]}";
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<MvcResult> first = executor.submit(() -> createOrder(key, request));
+            assertThat(catalogEntered.await(5, TimeUnit.SECONDS)).isTrue();
+
+            mockMvc.perform(post("/api/orders").with(user("buyer@example.com"))
+                            .header("Idempotency-Key", key.toString())
+                            .contentType(MediaType.APPLICATION_JSON).content(request))
+                    .andExpect(status().isConflict())
+                    .andExpect(header().string("Retry-After", "1"))
+                    .andExpect(jsonPath("$.code").value("CONFLICT"));
+
+            allowCatalogResponse.countDown();
+            assertThat(first.get(10, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(201);
+        } finally {
+            allowCatalogResponse.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    private MvcResult createOrder(UUID key, String request) throws Exception {
+        return mockMvc.perform(post("/api/orders").with(user("buyer@example.com"))
+                        .header("Idempotency-Key", key.toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andReturn();
     }
 }

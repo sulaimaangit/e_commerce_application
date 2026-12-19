@@ -7,7 +7,11 @@ import com.example.order_service.dto.OrderItemRequest;
 import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderItem;
 import com.example.order_service.entity.OrderStatus;
+import com.example.order_service.idempotency.IdempotencyClaim;
+import com.example.order_service.idempotency.IdempotencyCoordinator;
+import com.example.order_service.idempotency.IdempotencyResponse;
 import com.example.order_service.repository.OrderRepository;
+import com.example.order_service.dto.OrderResponse;
 import com.example.order_service.cart.service.CartService;
 import com.example.ecommerce.events.EventPublisher;
 import com.example.ecommerce.events.EventTopics;
@@ -20,6 +24,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -31,17 +36,21 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 @RequiredArgsConstructor
 @Transactional
 public class OrderServiceImpl implements OrderService {
     private static final String MARKET_CURRENCY = "INR";
+    private static final String CREATE_ENDPOINT = "/api/orders";
     private final OrderRepository orderRepository;
     private final ProductCatalogClient productCatalogClient;
     private final EventPublisher eventPublisher;
     private final CartService cartService;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final IdempotencyCoordinator idempotencyCoordinator;
+    private final ObjectMapper objectMapper;
 
     @Override
     public CustomerOrder create(String ownerEmail, OrderCreateRequest request) {
@@ -56,6 +65,28 @@ public class OrderServiceImpl implements OrderService {
         eventPublisher.publish(EventTopics.ORDER_EVENTS, saved.getId(), new SagaEvents.OrderPlaced(saved.getId(),
                 ownerEmail, saved.getTotalAmount(), MARKET_CURRENCY, saved.getPaymentAttemptKey(), eventItems(saved)));
         return saved;
+    }
+
+    @Override
+    public IdempotencyResponse<OrderResponse> createIdempotent(String ownerEmail, OrderCreateRequest request,
+            UUID key) {
+        String userId = ownerEmail.toLowerCase(Locale.ROOT);
+        IdempotencyClaim claim = idempotencyCoordinator.claim(key, userId, CREATE_ENDPOINT, request);
+        if (claim.completed()) {
+            return new IdempotencyResponse<>(claim.responseStatus(), readOrderResponse(claim.responseBody()));
+        }
+
+        OrderResponse response;
+        String responseBody;
+        try {
+            response = OrderResponse.from(create(ownerEmail, request));
+            responseBody = writeResponse(response);
+        } catch (RuntimeException exception) {
+            idempotencyCoordinator.release(key, userId, CREATE_ENDPOINT);
+            throw exception;
+        }
+        idempotencyCoordinator.complete(key, userId, CREATE_ENDPOINT, HttpStatus.CREATED.value(), responseBody);
+        return new IdempotencyResponse<>(HttpStatus.CREATED.value(), response);
     }
 
     @Override
@@ -290,6 +321,22 @@ public class OrderServiceImpl implements OrderService {
             return new ResponseStatusException(mapped, message);
         }
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, message);
+    }
+
+    private String writeResponse(OrderResponse response) {
+        try {
+            return objectMapper.writeValueAsString(response);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not serialize idempotent order response", exception);
+        }
+    }
+
+    private OrderResponse readOrderResponse(String responseBody) {
+        try {
+            return objectMapper.readValue(responseBody, OrderResponse.class);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not read stored idempotent order response", exception);
+        }
     }
 
     private record PreparedItem(Long productId, String productName, int quantity, BigDecimal unitPrice) { }

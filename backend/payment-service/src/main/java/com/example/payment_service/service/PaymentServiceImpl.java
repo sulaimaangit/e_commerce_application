@@ -7,14 +7,18 @@ import com.example.payment_service.dto.PaymentResponse;
 import com.example.payment_service.dto.StripeEvent;
 import com.example.payment_service.entity.Payment;
 import com.example.payment_service.entity.PaymentStatus;
-import com.example.payment_service.entity.PaymentWebhookEvent;
+import com.example.payment_service.idempotency.IdempotencyClaim;
+import com.example.payment_service.idempotency.IdempotencyCoordinator;
+import com.example.payment_service.idempotency.IdempotencyResponse;
 import com.example.payment_service.repository.PaymentRepository;
 import com.example.payment_service.repository.PaymentWebhookEventRepository;
 import com.example.ecommerce.events.EventPublisher;
 import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,12 +29,14 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
+    private static final String CREATE_ENDPOINT = "/api/payments/internal/intents";
     private final PaymentRepository payments;
     private final PaymentWebhookEventRepository webhookEvents;
     private final PaymentGateway gateway;
     private final EventPublisher events;
     private final StripeWebhookVerifier verifier;
     private final ObjectMapper objectMapper;
+    private final IdempotencyCoordinator idempotencyCoordinator;
 
     @Override
     @Transactional
@@ -58,6 +64,28 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setGatewayIntentId(intent.id());
         payment.setClientSecret(intent.clientSecret());
         return PaymentResponse.from(payments.save(payment));
+    }
+
+    @Override
+    @Transactional
+    public IdempotencyResponse<PaymentResponse> createIntentIdempotent(PaymentCreateRequest request, UUID key) {
+        String userId = request.ownerEmail().toLowerCase(Locale.ROOT);
+        IdempotencyClaim claim = idempotencyCoordinator.claim(key, userId, CREATE_ENDPOINT, request);
+        if (claim.completed()) {
+            return new IdempotencyResponse<>(claim.responseStatus(), readPaymentResponse(claim.responseBody()));
+        }
+
+        PaymentResponse response;
+        String responseBody;
+        try {
+            response = createIntent(request);
+            responseBody = writeResponse(response);
+        } catch (RuntimeException exception) {
+            idempotencyCoordinator.release(key, userId, CREATE_ENDPOINT);
+            throw exception;
+        }
+        idempotencyCoordinator.complete(key, userId, CREATE_ENDPOINT, HttpStatus.CREATED.value(), responseBody);
+        return new IdempotencyResponse<>(HttpStatus.CREATED.value(), response);
     }
 
     @Override
@@ -128,7 +156,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (event.id() == null || event.type() == null || event.data() == null || event.data().object() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Incomplete Stripe webhook payload");
         }
-        if (webhookEvents.existsById(event.id())) return;
+        if (webhookEvents.insertIfNotProcessed(event.id(), Instant.now()) == 0) return;
         boolean succeeded = "payment_intent.succeeded".equals(event.type());
         boolean failed = "payment_intent.payment_failed".equals(event.type());
         if (succeeded || failed) {
@@ -152,9 +180,21 @@ public class PaymentServiceImpl implements PaymentService {
                         new SagaEvents.PaymentFailed(payment.getOrderId(), payment.getId()));
             }
         }
-        PaymentWebhookEvent processed = new PaymentWebhookEvent();
-        processed.setEventId(event.id());
-        processed.setProcessedAt(Instant.now());
-        webhookEvents.save(processed);
+    }
+
+    private String writeResponse(PaymentResponse response) {
+        try {
+            return objectMapper.writeValueAsString(response);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not serialize idempotent payment response", exception);
+        }
+    }
+
+    private PaymentResponse readPaymentResponse(String responseBody) {
+        try {
+            return objectMapper.readValue(responseBody, PaymentResponse.class);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not read stored idempotent payment response", exception);
+        }
     }
 }

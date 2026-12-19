@@ -78,6 +78,7 @@ ADMIN_PASSWORD=<strong-admin-password>
 PAYMENT_PROVIDER=stub
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
+IDEMPOTENCY_REQUIRED=false
 ```
 
 Normal registration creates a `ROLE_USER`; it cannot create an admin.
@@ -104,6 +105,8 @@ The complete request set is in [backend/postman/e-commerce.postman_collection.js
 
 All services and the gateway return errors using the shared [OpenAPI error contract](backend/openapi/error-responses.yaml): timestamp, HTTP status, stable code, safe message, path, trace ID, and a `fieldErrors` array. Internal details for 5xx responses are logged with the trace ID and are not returned to clients.
 
+Order creation (`POST /api/orders`) and payment-intent creation (`POST /api/payments/internal/intents`) accept a UUID `Idempotency-Key` header. The default `IDEMPOTENCY_REQUIRED=false` accepts missing keys temporarily and logs a warning; set it to `true` to reject requests without a key. A repeated key with the same user, endpoint, and request replays the stored status and response without repeating side effects. Reusing the key with a different request returns 422 (`IDEMPOTENCY_KEY_REUSED`); a concurrent duplicate returns 409 with `Retry-After: 1`. Keys and response snapshots expire after 24 hours, with expired rows removed daily at 02:00 Asia/Kolkata. Stripe webhook event IDs are claimed atomically with payment updates so concurrent delivery is processed once.
+
 The user, category, and sales list endpoints accept optional `page` (default `0`) and `size` (default `100`, maximum `100`) query parameters. Responses remain JSON arrays; request later pages by incrementing `page`.
 
 The gateway applies a local fixed-window limit of 10 login requests and 20 checkout requests per minute per remote IP. This is intentionally local to the single gateway instance; deployments behind a reverse proxy must configure trusted client-address forwarding or move rate limiting to that trusted edge.
@@ -112,7 +115,7 @@ The gateway applies a local fixed-window limit of 10 login requests and 20 check
 2. Set the Postman `adminEmail` and `adminPassword` variables to `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`, then run **Auth → Login admin** to store the admin token.
 3. Run **Catalog → Create category (admin)**, then **Catalog → Create product (admin)**. The catalog service creates its inventory stock row in the same database transaction.
 4. Call **Inventory → Get stock (buyer)** to verify the stock record exists immediately.
-5. Run **Cart → Add item** and **Orders → Create order**. Cart data is persisted in PostgreSQL. The client sends product IDs and quantities only. The backend looks up current prices from catalog-service and returns the order as `PENDING` while inventory reservation and payment work continue.
+5. Run **Cart → Add item** and **Orders → Create order**. The collection supplies a UUID `Idempotency-Key`; the optional **Replay create order** request reuses the key and body to verify the original response is replayed. Clear `orderIdempotencyKey` before creating a different order. Cart data is persisted in PostgreSQL. The client sends product IDs and quantities only. The backend looks up current prices from catalog-service and returns the order as `PENDING` while inventory reservation and payment work continue.
 6. Poll **Orders → Get order**. With the Stripe test provider, confirm the payment intent in a payment client; the signed webhook drives the order to `CONFIRMED`. With the default stub, an intent is created but no success webhook is generated.
 7. Admin can use **Orders → Update order status** for the supported progression `CONFIRMED → PACKED → SHIPPED → DELIVERED`. Order status changes trigger an asynchronous in-process development email log. Admin sales reports are available at `GET /api/sales`.
 

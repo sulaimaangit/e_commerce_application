@@ -15,6 +15,8 @@
     { "key": "refreshToken", "value": "" },
     { "key": "productId", "value": "1" },
     { "key": "orderId", "value": "1" },
+    { "key": "orderIdempotencyKey", "value": "" },
+    { "key": "paymentIdempotencyKey", "value": "" },
     { "key": "addressId", "value": "1" },
     { "key": "paymentIntentId", "value": "" },
     { "key": "stripeSignature", "value": "" }
@@ -208,8 +210,16 @@
       "item": [
         {
           "name": "Create order (buyer)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('order accepted', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('orderId', pm.response.json().id);"] } }],
-          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"items\": [\n    { \"productId\": {{productId}}, \"quantity\": 2 }\n  ]\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/orders" }
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["if (!pm.collectionVariables.get('orderIdempotencyKey')) {", "  pm.collectionVariables.set('orderIdempotencyKey', pm.variables.replaceIn('{{$guid}}'));", "}"] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('order accepted', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('orderId', pm.response.json().id);", "pm.collectionVariables.set('lastOrderCreateResponse', pm.response.text());"] } }
+          ],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "{{orderIdempotencyKey}}" }], "body": { "mode": "raw", "raw": "{\n  \"items\": [\n    { \"productId\": {{productId}}, \"quantity\": 2 }\n  ]\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/orders" }
+        },
+        {
+          "name": "Replay create order (same key)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('same key replays the original response', () => {", "  pm.response.to.have.status(201);", "  pm.expect(pm.response.text()).to.eql(pm.collectionVariables.get('lastOrderCreateResponse'));", "});"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "{{orderIdempotencyKey}}" }], "body": { "mode": "raw", "raw": "{\n  \"items\": [\n    { \"productId\": {{productId}}, \"quantity\": 2 }\n  ]\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/orders" }
         },
         { "name": "Get my order (buyer)", "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["if (pm.response.code === 200) {", "  const intentId = pm.response.json().paymentIntentId;", "  if (intentId) pm.collectionVariables.set('paymentIntentId', intentId);", "}"] } }], "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/orders/{{orderId}}" } },
         { "name": "Cancel my order (buyer)", "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/orders/{{orderId}}/cancel" } },
@@ -237,6 +247,30 @@
     {
       "name": "Payments",
       "item": [
+        {
+          "name": "Create payment intent (admin/service integration)",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["if (!pm.collectionVariables.get('paymentIdempotencyKey')) {", "  pm.collectionVariables.set('paymentIdempotencyKey', pm.variables.replaceIn('{{$guid}}'));", "}"] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('payment intent created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('lastPaymentCreateResponse', pm.response.text());"] } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "{{paymentIdempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"orderId\": {{orderId}},\n  \"ownerEmail\": \"{{userEmail}}\",\n  \"amount\": 25.00,\n  \"currency\": \"INR\",\n  \"idempotencyKey\": \"{{paymentIdempotencyKey}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/payments/internal/intents"
+          },
+          "description": "Internal service integration endpoint. Re-run the request with the same body and Idempotency-Key to replay its original response; clear paymentIdempotencyKey before a new request."
+        },
+        {
+          "name": "Replay payment intent (same key)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('same key replays the original response', () => {", "  pm.response.to.have.status(201);", "  pm.expect(pm.response.text()).to.eql(pm.collectionVariables.get('lastPaymentCreateResponse'));", "});"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "{{paymentIdempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"orderId\": {{orderId}},\n  \"ownerEmail\": \"{{userEmail}}\",\n  \"amount\": 25.00,\n  \"currency\": \"INR\",\n  \"idempotencyKey\": \"{{paymentIdempotencyKey}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/payments/internal/intents"
+          }
+        },
         { "name": "Get payment for my order", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/payments/orders/{{orderId}}" } },
         { "name": "Stripe webhook (requires valid Stripe-Signature)", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Stripe-Signature", "value": "{{stripeSignature}}" }], "body": { "mode": "raw", "raw": "{\n  \"id\": \"evt_replace_with_real_event_id\",\n  \"type\": \"payment_intent.succeeded\",\n  \"data\": { \"object\": { \"id\": \"{{paymentIntentId}}\" } }\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/payments/webhooks/stripe" }, "description": "A hand-written signature will be rejected. Use Stripe CLI with its whsec_ secret and complete a real test PaymentIntent; the CLI forwards the correctly signed event to this URL." }
       ]

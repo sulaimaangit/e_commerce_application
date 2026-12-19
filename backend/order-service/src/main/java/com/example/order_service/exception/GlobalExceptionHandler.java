@@ -1,5 +1,7 @@
 package com.example.order_service.exception;
 
+import com.example.order_service.idempotency.IdempotencyInProgressException;
+import com.example.order_service.idempotency.IdempotencyKeyReusedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
@@ -61,6 +63,21 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ApiErrorResponse> conflict(HttpServletRequest request) {
         return response(HttpStatus.CONFLICT, "CONFLICT", "Request conflicts with existing data", request, List.of());
+    }
+
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    ResponseEntity<ApiErrorResponse> idempotencyKeyReused(HttpServletRequest request) {
+        return response(HttpStatus.UNPROCESSABLE_ENTITY, "IDEMPOTENCY_KEY_REUSED",
+                "Idempotency-Key was already used with a different request", request, List.of());
+    }
+
+    @ExceptionHandler(IdempotencyInProgressException.class)
+    ResponseEntity<ApiErrorResponse> idempotencyInProgress(HttpServletRequest request) {
+        ApiErrorResponse error = ApiErrorResponse.create(HttpStatus.CONFLICT.value(), "CONFLICT",
+                "Request with this Idempotency-Key is in progress; retry shortly",
+                request.getRequestURI(), List.of());
+        return ResponseEntity.status(HttpStatus.CONFLICT).header("Retry-After", "1")
+                .header("X-Trace-Id", error.traceId()).body(error);
     }
 
     @ExceptionHandler(Exception.class)

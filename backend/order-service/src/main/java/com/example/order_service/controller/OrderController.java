@@ -6,30 +6,48 @@ import com.example.order_service.dto.OrderResponse;
 import com.example.order_service.service.OrderService;
 import jakarta.validation.Valid;
 import java.security.Principal;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/orders")
 @RequiredArgsConstructor
 public class OrderController {
+    private static final Logger log = LoggerFactory.getLogger(OrderController.class);
     private final OrderService orderService;
+    @Value("${app.idempotency.required:false}")
+    private boolean idempotencyRequired;
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public OrderResponse create(Principal principal, @Valid @RequestBody OrderCreateRequest request) {
-        return OrderResponse.from(orderService.create(principal.getName(), request));
+    public ResponseEntity<OrderResponse> create(Principal principal,
+            @RequestHeader(name = "Idempotency-Key", required = false) UUID key,
+            @Valid @RequestBody OrderCreateRequest request) {
+        if (key == null) {
+            if (idempotencyRequired) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key header is required");
+            }
+            log.warn("Order creation request received without an Idempotency-Key");
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(OrderResponse.from(orderService.create(principal.getName(), request)));
+        }
+        var result = orderService.createIdempotent(principal.getName(), request, key);
+        return ResponseEntity.status(result.status()).body(result.body());
     }
 
     @GetMapping

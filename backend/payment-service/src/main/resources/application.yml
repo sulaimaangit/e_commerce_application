@@ -50,6 +50,8 @@ spring:
 eureka.client.service-url.defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
 eureka.instance.prefer-ip-address: true
 app:
+  idempotency:
+    required: ${IDEMPOTENCY_REQUIRED:false}
   jwt.secret: ${JWT_SECRET:VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
   payment:
     provider: ${PAYMENT_PROVIDER:stub}

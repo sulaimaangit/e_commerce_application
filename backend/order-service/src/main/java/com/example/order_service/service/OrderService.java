@@ -1,13 +1,17 @@
 package com.example.order_service.service;
 
 import com.example.order_service.dto.OrderCreateRequest;
+import com.example.order_service.dto.OrderResponse;
 import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderStatus;
+import com.example.order_service.idempotency.IdempotencyResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import java.util.UUID;
 
 public interface OrderService {
     CustomerOrder create(String ownerEmail, OrderCreateRequest request);
+    IdempotencyResponse<OrderResponse> createIdempotent(String ownerEmail, OrderCreateRequest request, UUID key);
     Page<CustomerOrder> listMine(String ownerEmail, Pageable pageable);
     CustomerOrder getMine(String ownerEmail, Long id);
     CustomerOrder edit(String ownerEmail, Long id, OrderCreateRequest request);
