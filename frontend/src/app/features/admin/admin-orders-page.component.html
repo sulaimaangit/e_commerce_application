@@ -15,7 +15,7 @@
           <strong>Order #{{ order.id }}</strong>
           <small
             >{{ order.createdAt | date: 'mediumDate' }} ·
-            {{ order.totalAmount | currency: 'USD' }}</small
+            {{ order.totalAmount | currency: 'INR' }}</small
           >
           <small class="status">Current status: {{ order.status }}</small>
         </div>

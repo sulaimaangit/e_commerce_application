@@ -21,7 +21,7 @@
           <strong>Order #{{ order.id }}</strong>
           <span>{{ order.createdAt | date: 'mediumDate' }} · {{ order.status }}</span>
         </div>
-        <strong>{{ order.totalAmount | currency: 'USD' }}</strong>
+        <strong>{{ order.totalAmount | currency: 'INR' }}</strong>
       </a>
     }
     <nav class="pagination" aria-label="Order pages">

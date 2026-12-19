@@ -17,12 +17,12 @@
         <span>Status</span><strong>{{ value.status }}</strong>
       </div>
       <div>
-        <span>Total</span><strong>{{ value.totalAmount | currency: 'USD' }}</strong>
+        <span>Total</span><strong>{{ value.totalAmount | currency: 'INR' }}</strong>
       </div>
       @for (item of value.items; track item.productId) {
         <div class="item">
           <span>{{ item.productName }} × {{ item.quantity }}</span
-          ><strong>{{ item.lineTotal | currency: 'USD' }}</strong>
+          ><strong>{{ item.lineTotal | currency: 'INR' }}</strong>
         </div>
       }
     </div>

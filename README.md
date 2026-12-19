@@ -10,6 +10,8 @@ The Angular application is under `frontend/`.
 
 ## Services
 
+The storefront and checkout target the Indian market: catalog and order amounts are in INR, the UI uses the `en-IN` locale, and displayed dates use India Standard Time (`Asia/Kolkata`). No currency conversion or tax calculation is applied.
+
 | Service | Purpose | Container port | Compose host port |
 | --- | --- | ---: | ---: |
 | registry-service | Eureka registry | 8761 | internal only |
@@ -21,7 +23,7 @@ The Angular application is under `frontend/`.
 | PostgreSQL | Per-service databases | 5432 | internal only |
 | Kafka | Saga event broker | 9092 | internal only |
 
-PostgreSQL is one container hosting four active databases: `Users`, `Catalog`, `Orders`, and `Payments`. The existing database names and PostgreSQL 18 image are retained to preserve compatibility with the current persisted volume; changing database names or downgrading the PostgreSQL major version requires an explicit data migration. Existing initialized volumes may also retain legacy databases; this phase does not remove them. Authentication, customer profiles, and addresses use `Users`; products and inventory use `Catalog`; carts, orders, and sales use `Orders`; payments use `Payments`. Existing deployments still need the earlier documented profile, catalog/inventory, sales, and cart data migrations. Phase 5 does not copy or delete application data.
+PostgreSQL is one container hosting four active databases: `Users`, `Catalog`, `Orders`, and `Payments`. The existing database names and PostgreSQL 18 image are retained to preserve compatibility with the current persisted volume; changing database names or downgrading the PostgreSQL major version requires an explicit data migration. Existing initialized volumes may also retain legacy databases; this phase does not drop them. Authentication, customer profiles, and addresses use `Users`; products and inventory use `Catalog`; carts, orders, and sales use `Orders`; payments use `Payments`. Existing deployments still need the earlier documented profile, catalog/inventory, sales, and cart data migrations. No currency-column migration is needed for the single-currency INR catalog/order model; payment rows continue to record their currency explicitly.
 
 ## Requirements
 

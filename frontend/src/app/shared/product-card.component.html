@@ -14,7 +14,7 @@
     <span class="brand">{{ product().brand }}</span>
     <h3>{{ product().name }}</h3>
     <div class="price-row">
-      <strong>{{ product().price | currency: 'USD' : 'symbol' : '1.2-2' }}</strong><span>{{
+      <strong>{{ product().price | currency: 'INR' : 'symbol' : '1.2-2' }}</strong><span>{{
         product().stockQuantity > 0 ? 'In stock' : 'Out of stock'
       }}</span>
     </div>

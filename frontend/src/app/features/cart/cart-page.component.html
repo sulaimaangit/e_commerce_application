@@ -21,7 +21,7 @@
             >
           </div>
           <div class="item-actions">
-            <strong>{{ item.lineTotal | currency: 'USD' }}</strong>
+            <strong>{{ item.lineTotal | currency: 'INR' }}</strong>
             <button
               class="text-button"
               type="button"
@@ -34,7 +34,7 @@
         </article>
       }
       <div class="total">
-        <span>Subtotal</span><strong>{{ cart()!.totalAmount | currency: 'USD' }}</strong>
+        <span>Subtotal</span><strong>{{ cart()!.totalAmount | currency: 'INR' }}</strong>
       </div>
       @if (confirmClear()) {
         <div class="confirm-clear" role="group" aria-label="Confirm clearing the cart">

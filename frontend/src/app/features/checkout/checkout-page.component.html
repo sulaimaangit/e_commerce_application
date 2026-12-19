@@ -16,12 +16,12 @@
         @for (item of value.items; track item.productId) {
           <p>
             <span>{{ item.productName }} × {{ item.quantity }}</span
-            ><strong>{{ item.lineTotal | currency: 'USD' }}</strong>
+            ><strong>{{ item.lineTotal | currency: 'INR' }}</strong>
           </p>
         }
         <hr />
         <p class="total">
-          <span>Total</span><strong>{{ value.totalAmount | currency: 'USD' }}</strong>
+          <span>Total</span><strong>{{ value.totalAmount | currency: 'INR' }}</strong>
         </p>
         <button class="button" [disabled]="pending()" (click)="placeOrder()">
           {{ pending() ? 'Placing order…' : 'Place order' }}
