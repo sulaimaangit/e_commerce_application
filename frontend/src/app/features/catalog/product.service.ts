@@ -8,5 +8,7 @@ export class ProductService {
   search(search: string, page: number, size = 12, sortBy = 'name', direction = 'asc') {
     return this.api.get<Page<Product>>('/products', { search, page, size, sortBy, direction });
   }
-  get(id: number) { return this.api.get<Product>(`/products/${id}`); }
+  get(id: number) {
+    return this.api.get<Product>(`/products/${id}`);
+  }
 }
