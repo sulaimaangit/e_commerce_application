@@ -151,7 +151,9 @@ cd backend
 
 ## Run the frontend
 
-The frontend is an Angular scaffold using routing and SCSS. From the repository root:
+The Angular storefront lives in `frontend/`. It uses standalone components, lazy routes, zoneless change detection, typed reactive forms, a 60-second product GET cache, and an in-memory access token. The development proxy forwards `/api` to the gateway at `http://localhost:8080`, so the browser calls the same origin and backend CORS settings are not needed for local development.
+
+Start the backend separately using the Gradle or Compose commands above, then run:
 
 ```sh
 cd frontend
@@ -159,7 +161,17 @@ npm install
 npm start
 ```
 
-The development server runs at `http://localhost:4200/`. Run the backend separately from `backend/` using the Gradle or Docker Compose commands above.
+Open `http://localhost:4200/`. The customer routes include the home page, catalog, product detail, sign-in, and registration. Account, cart, checkout, order, payment, notification, and admin routes are also present; screens that need backend endpoints that do not exist are labeled as phase 2 in the UI and source.
+
+Create an optimized production build with `npm run build`; files are written to `frontend/dist/ecommerce-ui/browser`. The production Angular budget currently caps the initial bundle at 320 KB raw, and any component stylesheet at 8 KB warning / 12 KB error. Angular's build output also reports compressed transfer estimates.
+
+Build the small Nginx image from the repository root with:
+
+```sh
+docker build -t ecommerce-ui:local ./frontend
+```
+
+The container serves the SPA, enables gzip and hashed asset caching, and proxies `/api/` to the Compose service name `gateway-service:8080`. Run it on the same Docker network as the backend Compose stack for API access. The backend Compose file is unchanged.
 
 ## Event flow
 
