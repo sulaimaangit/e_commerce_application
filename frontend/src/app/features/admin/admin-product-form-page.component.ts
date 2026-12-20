@@ -1,17 +1,25 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ProductService } from '../catalog/product.service';
+import { forkJoin } from 'rxjs';
 import { AdminService } from './admin.service';
+import { AddTaxonomyDialogComponent, TaxonomyKind } from './add-taxonomy-dialog.component';
+import { Brand, Category } from '../../core/models/api.models';
+import { TaxonomyService } from '../../core/services/taxonomy.service';
+import { ProductService } from '../catalog/product.service';
 import {
   apiErrorMessage,
   applyApiFieldErrors,
   clearApiFieldErrors,
   serverFieldError,
 } from '../../core/forms/api-field-errors';
+
+/** Value of the last "+ Add new …" option in each dropdown. */
+export const ADD_NEW = -1;
+
 @Component({
   selector: 'app-admin-product-form-page',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, AddTaxonomyDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-product-form-page.component.html',
   styleUrl: './admin-product-form-page.component.scss',
@@ -22,6 +30,8 @@ export class AdminProductFormPageComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly products = inject(ProductService);
+  private readonly taxonomy = inject(TaxonomyService);
+  readonly addNew = ADD_NEW;
   /** Set when the route is /admin/products/:id/edit; null when creating a new product. */
   readonly productId = Number(this.route.snapshot.paramMap.get('id')) || null;
   readonly loading = signal(this.productId !== null);
@@ -29,29 +39,80 @@ export class AdminProductFormPageComponent implements OnInit {
   readonly deleting = signal(false);
   readonly pending = signal(false);
   readonly error = signal('');
+  readonly dialog = signal<TaxonomyKind | null>(null);
+
+  readonly brands = signal<Brand[]>([]);
+  readonly categories = signal<Category[]>([]);
+  private readonly brandId = signal<number | null>(null);
+  readonly categoryId = signal<number | null>(null);
+  private readonly subcategoryId = signal<number | null>(null);
+
   readonly form = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(150)]],
+    brandId: [null as number | null, Validators.required],
+    categoryId: [null as number | null, Validators.required],
+    subcategoryId: [null as number | null],
     description: ['', Validators.maxLength(1000)],
     price: [0.01, [Validators.required, Validators.min(0.01)]],
     stockQuantity: [0, [Validators.required, Validators.min(0), Validators.pattern(/^\d+$/)]],
-    brand: ['', [Validators.required, Validators.maxLength(100)]],
-    category: ['', [Validators.required, Validators.maxLength(100)]],
-    subCategory: ['', Validators.maxLength(100)],
     imageUrl: ['', [Validators.maxLength(1000), Validators.pattern(/^https?:\/\/\S+$/i)]],
   });
 
+  /** Inactive entries are not offered for new choices, but stay visible if the product already uses them. */
+  readonly brandOptions = computed(() =>
+    this.brands().filter((brand) => brand.active || brand.id === this.brandId()),
+  );
+  readonly categoryOptions = computed(() =>
+    this.categories().filter((category) => category.active || category.id === this.categoryId()),
+  );
+  readonly selectedCategory = computed(() =>
+    this.categories().find((category) => category.id === this.categoryId()),
+  );
+  readonly subcategoryOptions = computed(() =>
+    (this.selectedCategory()?.subcategories ?? []).filter(
+      (sub) => sub.active || sub.id === this.subcategoryId(),
+    ),
+  );
+  /** Shown disabled until a category is chosen, and hidden when the chosen category has none. */
+  readonly showSubcategory = computed(
+    () => this.categoryId() === null || this.subcategoryOptions().length > 0,
+  );
+
   ngOnInit(): void {
+    this.watchSelect('brandId', this.brandId, 'brand');
+    this.watchSelect('categoryId', this.categoryId, 'category');
+    this.watchSelect('subcategoryId', this.subcategoryId, 'subcategory');
+    this.syncSubcategoryEnabled();
+    this.form.controls.categoryId.valueChanges.subscribe(() => {
+      this.syncSubcategoryEnabled();
+      const sub = this.form.controls.subcategoryId.value;
+      if (sub !== null && !this.selectedCategory()?.subcategories.some((s) => s.id === sub)) {
+        this.form.controls.subcategoryId.setValue(null);
+      }
+    });
+
+    forkJoin({
+      brands: this.taxonomy.brands(true),
+      categories: this.taxonomy.categories(true),
+    }).subscribe({
+      next: ({ brands, categories }) => {
+        this.brands.set(brands);
+        this.categories.set(categories);
+      },
+      error: (e) => this.error.set(apiErrorMessage(e, 'Could not load brands and categories.')),
+    });
+
     if (this.productId === null) return;
     this.products.get(this.productId).subscribe({
       next: (product) => {
         this.form.patchValue({
           name: product.name,
+          brandId: product.brandId,
+          categoryId: product.categoryId,
+          subcategoryId: product.subcategoryId,
           description: product.description ?? '',
           price: product.price,
           stockQuantity: product.stockQuantity,
-          brand: product.brand,
-          category: product.category,
-          subCategory: product.subCategory ?? '',
           imageUrl: product.imageUrl ?? '',
         });
         this.loading.set(false);
@@ -63,6 +124,13 @@ export class AdminProductFormPageComponent implements OnInit {
     });
   }
 
+  /** The subcategory can only be chosen once a category is. */
+  private syncSubcategoryEnabled(): void {
+    const control = this.form.controls.subcategoryId;
+    if (this.form.controls.categoryId.value === null) control.disable({ emitEvent: false });
+    else control.enable({ emitEvent: false });
+  }
+
   showError(field: keyof typeof this.form.controls): boolean {
     const control = this.form.controls[field];
     return control.invalid && (control.touched || control.dirty);
@@ -70,12 +138,43 @@ export class AdminProductFormPageComponent implements OnInit {
   fieldError(field: keyof typeof this.form.controls, fallback: string): string {
     return serverFieldError(this.form.controls[field], fallback);
   }
+
+  /** The dialog created a record: refresh that list and select the new entry. */
+  onCreated(id: number): void {
+    const kind = this.dialog();
+    this.dialog.set(null);
+    if (kind === 'brand') {
+      this.taxonomy.brands(true).subscribe((brands) => {
+        this.brands.set(brands);
+        this.form.controls.brandId.setValue(id);
+      });
+    } else {
+      this.taxonomy.categories(true).subscribe((categories) => {
+        this.categories.set(categories);
+        if (kind === 'category') {
+          this.form.controls.categoryId.setValue(id);
+          this.form.controls.subcategoryId.setValue(null);
+        } else {
+          this.form.controls.subcategoryId.setValue(id);
+        }
+      });
+    }
+  }
+  closeDialog(): void {
+    this.dialog.set(null);
+  }
+
   submit(): void {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.pending()) return;
     clearApiFieldErrors(this.form);
     this.pending.set(true);
-    const request = this.form.getRawValue();
+    const value = this.form.getRawValue();
+    const request = {
+      ...value,
+      brandId: value.brandId as number,
+      categoryId: value.categoryId as number,
+    };
     const save =
       this.productId === null
         ? this.service.createProduct(request)
@@ -87,7 +186,16 @@ export class AdminProductFormPageComponent implements OnInit {
       },
       error: (e) => {
         const mapped = applyApiFieldErrors(this.form, e);
-        this.error.set(mapped ? '' : apiErrorMessage(e, this.productId === null ? 'Could not create the product.' : 'Could not save the product.'));
+        this.error.set(
+          mapped
+            ? ''
+            : apiErrorMessage(
+                e,
+                this.productId === null
+                  ? 'Could not create the product.'
+                  : 'Could not save the product.',
+              ),
+        );
         this.pending.set(false);
       },
     });
@@ -113,6 +221,29 @@ export class AdminProductFormPageComponent implements OnInit {
         this.deleting.set(false);
         this.confirmingDelete.set(false);
       },
+    });
+  }
+
+  /**
+   * Mirrors a dropdown into a signal. Choosing "+ Add new …" does not stick: the previous value is restored
+   * and the dialog opens instead.
+   */
+  private watchSelect(
+    field: 'brandId' | 'categoryId' | 'subcategoryId',
+    mirror: { set(value: number | null): void },
+    kind: TaxonomyKind,
+  ): void {
+    const control = this.form.controls[field];
+    let previous: number | null = control.value;
+    control.valueChanges.subscribe((value) => {
+      if (value === ADD_NEW) {
+        control.setValue(previous, { emitEvent: false });
+        if (kind === 'subcategory' && this.categoryId() === null) return;
+        this.dialog.set(kind);
+        return;
+      }
+      previous = value;
+      mirror.set(value);
     });
   }
 }

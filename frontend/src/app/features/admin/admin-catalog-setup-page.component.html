@@ -1,0 +1,161 @@
+<section class="container page">
+  <a routerLink="/admin/products">← Products</a>
+  <span class="eyebrow">Catalog</span>
+  <h1>Catalog setup</h1>
+  <p class="intro">
+    Manage the brands, categories and subcategories products are filed under. Deactivating hides an
+    entry from pickers and menus without touching existing products.
+  </p>
+
+  <div class="tabs" role="tablist" aria-label="Catalog setup sections">
+    @for (item of [['brands', 'Brands'], ['categories', 'Categories'], ['subcategories', 'Subcategories']]; track item[0]) {
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="tab() === item[0]"
+        [class.active]="tab() === item[0]"
+        (click)="show($any(item[0]))"
+      >
+        {{ item[1] }}
+      </button>
+    }
+  </div>
+
+  @if (error()) {
+    <p class="error-text" role="alert">{{ error() }}</p>
+  }
+  @if (notice()) {
+    <p class="notice" role="status">{{ notice() }}</p>
+  }
+
+  @if (loading()) {
+    <p>Loading…</p>
+  } @else {
+    @if (tab() === 'subcategories') {
+      <label class="picker" for="parent-category">Category</label>
+      <select
+        id="parent-category"
+        [value]="selectedCategoryId() ?? ''"
+        (change)="selectCategory($any($event.target).value)"
+      >
+        @for (category of categories(); track category.id) {
+          <option [value]="category.id" [selected]="category.id === selectedCategoryId()">
+            {{ category.name }}{{ category.active ? '' : ' (inactive)' }}
+          </option>
+        }
+      </select>
+    }
+
+    <form class="surface add" (ngSubmit)="create()" novalidate>
+      <label [attr.for]="'new-name'">
+        New {{ tab() === 'brands' ? 'brand' : tab() === 'categories' ? 'category' : 'subcategory' }}
+      </label>
+      <div class="add-row">
+        <input id="new-name" [formControl]="newName" maxlength="100" autocomplete="off" />
+        <button class="button" type="submit" [disabled]="busy() || newName.invalid">Add</button>
+      </div>
+      @if (serverError(newName)) {
+        <small class="error-text" role="alert">{{ serverError(newName) }}</small>
+      }
+    </form>
+
+    @switch (tab()) {
+      @case ('brands') {
+        <ul class="rows">
+          @for (brand of brands(); track brand.id) {
+            <li class="surface row" [class.inactive]="!brand.active">
+              @if (isEditing('brand', brand.id)) {
+                <form class="edit" (ngSubmit)="saveEdit()">
+                  <input [formControl]="editName" maxlength="100" [attr.aria-label]="'Rename ' + brand.name" />
+                  <button class="button" type="submit" [disabled]="busy()">Save</button>
+                  <button class="button button-secondary" type="button" (click)="cancelEdit()">Cancel</button>
+                </form>
+                @if (serverError(editName)) {
+                  <small class="error-text" role="alert">{{ serverError(editName) }}</small>
+                }
+              } @else {
+                <span class="name">{{ brand.name }} @if (!brand.active) { <em>inactive</em> }</span>
+                <span class="actions">
+                  <button class="button button-secondary" type="button" (click)="startEdit('brand', brand.id, brand.name)">Rename</button>
+                  @if (brand.active) {
+                    <button class="button button-secondary" type="button" [disabled]="busy()" (click)="deactivate('brand', brand.id, brand.name)">Deactivate</button>
+                  } @else {
+                    <button class="button button-secondary" type="button" [disabled]="busy()" (click)="reactivate('brand', brand.id, brand.name)">Activate</button>
+                  }
+                </span>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @case ('categories') {
+        <ul class="rows">
+          @for (category of categories(); track category.id; let i = $index) {
+            <li class="surface row" [class.inactive]="!category.active">
+              @if (isEditing('category', category.id)) {
+                <form class="edit" (ngSubmit)="saveEdit()">
+                  <input [formControl]="editName" maxlength="100" [attr.aria-label]="'Rename ' + category.name" />
+                  <button class="button" type="submit" [disabled]="busy()">Save</button>
+                  <button class="button button-secondary" type="button" (click)="cancelEdit()">Cancel</button>
+                </form>
+                @if (serverError(editName)) {
+                  <small class="error-text" role="alert">{{ serverError(editName) }}</small>
+                }
+              } @else {
+                <span class="name">
+                  {{ category.name }} @if (!category.active) { <em>inactive</em> }
+                  <small>{{ category.subcategories.length }} subcategories</small>
+                </span>
+                <span class="actions">
+                  @if (canMoveCategory(category)) {
+                    <button class="icon" type="button" [disabled]="busy() || i === 0" (click)="moveCategory(i, -1)" [attr.aria-label]="'Move ' + category.name + ' up'">↑</button>
+                    <button class="icon" type="button" [disabled]="busy() || i >= movable().length - 1" (click)="moveCategory(i, 1)" [attr.aria-label]="'Move ' + category.name + ' down'">↓</button>
+                  }
+                  <button class="button button-secondary" type="button" (click)="startEdit('category', category.id, category.name)">Rename</button>
+                  @if (category.active) {
+                    <button class="button button-secondary" type="button" [disabled]="busy()" (click)="deactivate('category', category.id, category.name)">Deactivate</button>
+                  } @else {
+                    <button class="button button-secondary" type="button" [disabled]="busy()" (click)="reactivate('category', category.id, category.name)">Activate</button>
+                  }
+                </span>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @case ('subcategories') {
+        @if (!subcategories().length) {
+          <p class="empty">This category has no subcategories. Products in it need none.</p>
+        }
+        <ul class="rows">
+          @for (sub of subcategories(); track sub.id; let i = $index) {
+            <li class="surface row" [class.inactive]="!sub.active">
+              @if (isEditing('subcategory', sub.id)) {
+                <form class="edit" (ngSubmit)="saveEdit()">
+                  <input [formControl]="editName" maxlength="100" [attr.aria-label]="'Rename ' + sub.name" />
+                  <button class="button" type="submit" [disabled]="busy()">Save</button>
+                  <button class="button button-secondary" type="button" (click)="cancelEdit()">Cancel</button>
+                </form>
+                @if (serverError(editName)) {
+                  <small class="error-text" role="alert">{{ serverError(editName) }}</small>
+                }
+              } @else {
+                <span class="name">{{ sub.name }} @if (!sub.active) { <em>inactive</em> }</span>
+                <span class="actions">
+                  <button class="icon" type="button" [disabled]="busy() || i === 0" (click)="moveSubcategory(i, -1)" [attr.aria-label]="'Move ' + sub.name + ' up'">↑</button>
+                  <button class="icon" type="button" [disabled]="busy() || i >= subcategories().length - 1" (click)="moveSubcategory(i, 1)" [attr.aria-label]="'Move ' + sub.name + ' down'">↓</button>
+                  <button class="button button-secondary" type="button" (click)="startEdit('subcategory', sub.id, sub.name)">Rename</button>
+                  @if (sub.active) {
+                    <button class="button button-secondary" type="button" [disabled]="busy()" (click)="deactivate('subcategory', sub.id, sub.name)">Deactivate</button>
+                  } @else {
+                    <button class="button button-secondary" type="button" [disabled]="busy()" (click)="reactivate('subcategory', sub.id, sub.name)">Activate</button>
+                  }
+                </span>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+  }
+</section>

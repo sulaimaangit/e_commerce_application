@@ -1,12 +1,21 @@
 <section class="container catalog">
-  <div class="crumb"><a routerLink="/">Home</a> / Shop</div>
+  <nav class="crumb" aria-label="Breadcrumb">
+    <a routerLink="/">Home</a>
+    @for (crumb of crumbs(); track crumb.label; let last = $last) {
+      <span aria-hidden="true"> › </span>
+      @if (crumb.link && !last) {
+        <a routerLink="/catalog" [queryParams]="crumb.link">{{ crumb.label }}</a>
+      } @else {
+        <span aria-current="page">{{ crumb.label }}</span>
+      }
+    }
+  </nav>
   <div class="intro">
     <div>
-      <span class="eyebrow">The good stuff</span>
-      <h1>Shop the collection</h1>
-      <p>Everyday objects, chosen with care and made to last.</p>
+      <span class="eyebrow">RigForge</span>
+      <h1>{{ title() }}</h1>
     </div>
-    <span class="count">{{ total() }} pieces</span>
+    <span class="count" role="status">{{ total() }} {{ total() === 1 ? 'product' : 'products' }}</span>
   </div>
   <div class="toolbar">
     <label class="search"
@@ -14,52 +23,169 @@
       ><svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="10.8" cy="10.8" r="6.8" />
         <path d="m16 16 5 5" /></svg
-      ><input [formControl]="search" placeholder="Search the collection" type="search" /></label
-    ><select
-      aria-label="Sort products"
-      [value]="sort()"
-      (change)="setSort($any($event.target).value)"
-    >
-      <option value="name">Name A–Z</option>
-      <option value="price-asc">Price: low to high</option>
-      <option value="price-desc">Price: high to low</option>
+      ><input [formControl]="search" placeholder="Search CPUs, GPUs, RAM, brands…" type="search" /></label
+    ><select aria-label="Sort products" [value]="sort()" (change)="setSort($any($event.target).value)">
+      @for (option of sortOptions; track option.value) {
+        <option [value]="option.value" [selected]="option.value === sort()">{{ option.label }}</option>
+      }
     </select>
+    <button
+      class="button button-secondary filter-toggle"
+      type="button"
+      [attr.aria-expanded]="filtersOpen()"
+      aria-controls="filters"
+      (click)="filtersOpen.update((v) => !v)"
+    >
+      Filters
+    </button>
   </div>
-  @if (loading()) {
-    <div class="grid">
-      @for (n of [1, 2, 3, 4, 5, 6]; track n) {
-        <div class="skeleton"></div>
+
+  <div class="layout">
+    <aside id="filters" class="filters" [class.open]="filtersOpen()" aria-label="Filters">
+      @if (filtered()) {
+        <button class="clear" type="button" (click)="clearAll()">Clear all filters</button>
+      }
+
+      <fieldset>
+        <legend>Category</legend>
+        <ul class="options">
+          <li>
+            <button type="button" [class.active]="!query().categoryId" (click)="selectCategory(null)">
+              All categories
+            </button>
+          </li>
+          @for (option of categoryOptions(); track option.category.id) {
+            <li>
+              <button
+                type="button"
+                [class.active]="option.category.id === query().categoryId"
+                [attr.aria-pressed]="option.category.id === query().categoryId"
+                (click)="selectCategory(option.category.id)"
+              >
+                {{ option.category.name }} <small>({{ option.count }})</small>
+              </button>
+              @if (option.category.id === query().categoryId && subcategoryOptions().length) {
+                <ul class="options nested">
+                  @for (sub of subcategoryOptions(); track sub.sub.id) {
+                    <li>
+                      <button
+                        type="button"
+                        [class.active]="sub.sub.id === query().subcategoryId"
+                        [attr.aria-pressed]="sub.sub.id === query().subcategoryId"
+                        (click)="selectSubcategory(sub.sub.id === query().subcategoryId ? null : sub.sub.id)"
+                      >
+                        {{ sub.sub.name }} <small>({{ sub.count }})</small>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </li>
+          }
+        </ul>
+      </fieldset>
+
+      @if (brandOptions().length) {
+        <fieldset>
+          <legend>Brand</legend>
+          <ul class="options checks">
+            @for (brand of brandOptions(); track brand.id) {
+              <li>
+                <label>
+                  <input
+                    type="checkbox"
+                    [checked]="query().brandIds?.includes(brand.id)"
+                    (change)="toggleBrand(brand.id, $any($event.target).checked)"
+                  />
+                  <span>{{ brand.name }} <small>({{ brand.count }})</small></span>
+                </label>
+              </li>
+            }
+          </ul>
+        </fieldset>
+      }
+
+      <fieldset>
+        <legend>Price (₹)</legend>
+        <form class="price" [formGroup]="priceForm" (ngSubmit)="applyPrice()">
+          <label>
+            <span class="sr-only">Minimum price in rupees</span>
+            <input
+              type="number"
+              inputmode="numeric"
+              min="0"
+              formControlName="min"
+              [placeholder]="facets()?.minPrice != null ? (facets()!.minPrice! | currency: 'INR' : 'symbol' : '1.0-0') : 'Min'"
+            />
+          </label>
+          <span aria-hidden="true">–</span>
+          <label>
+            <span class="sr-only">Maximum price in rupees</span>
+            <input
+              type="number"
+              inputmode="numeric"
+              min="0"
+              formControlName="max"
+              [placeholder]="facets()?.maxPrice != null ? (facets()!.maxPrice! | currency: 'INR' : 'symbol' : '1.0-0') : 'Max'"
+            />
+          </label>
+          <button class="button button-secondary" type="submit">Apply</button>
+        </form>
+        @if (priceError()) {
+          <small class="error-text" role="alert">{{ priceError() }}</small>
+        }
+      </fieldset>
+
+      <label class="stock">
+        <input
+          type="checkbox"
+          [checked]="query().inStock"
+          (change)="toggleInStock($any($event.target).checked)"
+        />
+        <span>In stock only</span>
+      </label>
+    </aside>
+
+    <div class="results">
+      @if (loading()) {
+        <div class="grid">
+          @for (n of [1, 2, 3, 4, 5, 6]; track n) {
+            <div class="skeleton"></div>
+          }
+        </div>
+      } @else if (error()) {
+        <div class="empty">
+          <h2>We couldn't load the products.</h2>
+          <p>{{ error() }}</p>
+          <button class="button" (click)="retry()">Try again</button>
+        </div>
+      } @else if (!products().length) {
+        <div class="empty">
+          <h2>No products found</h2>
+          <p>Try removing a filter or searching for something else.</p>
+          @if (filtered()) {
+            <button class="button button-secondary" (click)="clearAll()">Clear all filters</button>
+          }
+        </div>
+      } @else {
+        <div class="grid">
+          @for (product of products(); track product.id) {
+            <app-product-card [product]="product" />
+          }
+        </div>
+        <nav class="pagination" aria-label="Product pages">
+          <button class="button button-secondary" [disabled]="page() <= 0" (click)="go(page() - 1)">
+            ← Previous</button
+          ><span>Page {{ page() + 1 }} of {{ pages() }}</span
+          ><button
+            class="button button-secondary"
+            [disabled]="page() + 1 >= pages()"
+            (click)="go(page() + 1)"
+          >
+            Next →
+          </button>
+        </nav>
       }
     </div>
-  } @else if (error()) {
-    <div class="empty">
-      <h2>We couldn't load the collection.</h2>
-      <p>{{ error() }}</p>
-      <button class="button" (click)="load()">Try again</button>
-    </div>
-  } @else if (!products().length) {
-    <div class="empty">
-      <h2>No pieces found</h2>
-      <p>Try another search, or browse everything.</p>
-      <button class="button button-secondary" (click)="search.setValue('')">Clear search</button>
-    </div>
-  } @else {
-    <div class="grid">
-      @for (product of products(); track product.id) {
-        <app-product-card [product]="product" />
-      }
-    </div>
-    <nav class="pagination" aria-label="Product pages">
-      <button class="button button-secondary" [disabled]="page() <= 0" (click)="go(page() - 1)">
-        ← Previous</button
-      ><span>Page {{ page() + 1 }} of {{ pages() }}</span
-      ><button
-        class="button button-secondary"
-        [disabled]="page() + 1 >= pages()"
-        (click)="go(page() + 1)"
-      >
-        Next →
-      </button>
-    </nav>
-  }
+  </div>
 </section>

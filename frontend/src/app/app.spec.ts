@@ -30,7 +30,7 @@ describe('App', () => {
       .flush({ status: 401, code: 'UNAUTHORIZED' }, { status: 401, statusText: 'Unauthorized' });
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('.brand')?.textContent).toContain('field&form');
+    expect(compiled.querySelector('.brand')?.textContent).toContain('RigForge');
   });
 
   it('restores the session from the refresh cookie before routing', async () => {

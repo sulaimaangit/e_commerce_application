@@ -35,11 +35,19 @@
   font-weight: 500;
 }
 .form input,
+.form select,
 .form textarea {
   min-height: 2.75rem;
   border: 1px solid var(--line);
   border-radius: 0.55rem;
   padding: 0.65rem;
+  background: #fff;
+}
+.form select {
+  min-height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  padding: 0.5rem 0.65rem;
   background: #fff;
 }
 .two {

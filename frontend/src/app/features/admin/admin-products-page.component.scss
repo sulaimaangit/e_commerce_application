@@ -12,6 +12,39 @@
   font-size: 2.7rem;
   letter-spacing: -0.06em;
 }
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.8rem;
+  padding: 1rem;
+  margin: 1.5rem 0;
+}
+.filters label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.filters .wide {
+  grid-column: 1 / -1;
+}
+.filters input,
+.filters select {
+  min-height: 2.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  padding: 0.5rem;
+  background: #fff;
+  font-weight: 400;
+}
+.filter-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
 .toolbar {
   display: grid;
   grid-template-columns: auto minmax(10rem, 1fr) auto;
