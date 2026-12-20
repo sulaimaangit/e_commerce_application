@@ -54,11 +54,11 @@ public class GatewaySecurityConfig {
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers("/api/auth/**", "/api/payments/webhooks/stripe", "/actuator/health", "/actuator/info",
                                 "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**").permitAll()
-                        .pathMatchers(HttpMethod.POST, "/api/products/**", "/api/categories/**").access(requireRole("ROLE_ADMIN"))
-                        .pathMatchers(HttpMethod.PUT, "/api/products/**", "/api/categories/**").access(requireRole("ROLE_ADMIN"))
-                        .pathMatchers(HttpMethod.PATCH, "/api/products/**", "/api/categories/**").access(requireRole("ROLE_ADMIN"))
-                        .pathMatchers(HttpMethod.DELETE, "/api/products/**", "/api/categories/**").access(requireRole("ROLE_ADMIN"))
+                        .pathMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**", "/api/brands/**", "/api/subcategories/**").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/api/products/**", "/api/categories/**", "/api/brands/**", "/api/subcategories/**").access(requireRole("ROLE_ADMIN"))
+                        .pathMatchers(HttpMethod.PUT, "/api/products/**", "/api/categories/**", "/api/brands/**", "/api/subcategories/**").access(requireRole("ROLE_ADMIN"))
+                        .pathMatchers(HttpMethod.PATCH, "/api/products/**", "/api/categories/**", "/api/brands/**", "/api/subcategories/**").access(requireRole("ROLE_ADMIN"))
+                        .pathMatchers(HttpMethod.DELETE, "/api/products/**", "/api/categories/**", "/api/brands/**", "/api/subcategories/**").access(requireRole("ROLE_ADMIN"))
                         .pathMatchers("/api/admin/**").access(requireRole("ROLE_ADMIN"))
                         .anyExchange().authenticated())
                 .exceptionHandling(errors -> errors

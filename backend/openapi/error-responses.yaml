@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: E-commerce API Error Contract
+  title: RigForge API Error Contract
   version: 1.0.0
   description: Shared error response contract used by all services and the gateway.
 paths: {}

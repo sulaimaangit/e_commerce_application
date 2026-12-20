@@ -44,6 +44,34 @@ class GatewayAuthorizationIntegrationTest {
     }
 
     @Test
+    void brandAndSubcategoryWritesAreAdminOnlyWhileReadsArePublic() throws Exception {
+        HttpClient client = HttpClient.newHttpClient();
+        String[][] writes = {{"POST", "/api/brands"}, {"PUT", "/api/brands/1"}, {"PATCH", "/api/brands/1/deactivate"},
+                {"POST", "/api/categories/1/subcategories"}, {"PUT", "/api/subcategories/1"},
+                {"PATCH", "/api/subcategories/1/deactivate"}, {"PATCH", "/api/categories/1/deactivate"}};
+        for (String[] write : writes) {
+            assertThat(send(client, write[0], write[1], null).statusCode()).as("anonymous " + write[1]).isEqualTo(401);
+            assertThat(send(client, write[0], write[1], token("ROLE_USER")).statusCode())
+                    .as("user " + write[0] + " " + write[1]).isEqualTo(403);
+            // authorised, but no catalog instance is registered in this isolated test
+            assertThat(send(client, write[0], write[1], token("ROLE_ADMIN")).statusCode())
+                    .as("admin " + write[0] + " " + write[1]).isEqualTo(503);
+        }
+        for (String read : new String[] {"/api/brands", "/api/categories/1/subcategories", "/api/products/facets"}) {
+            assertThat(send(client, "GET", read, null).statusCode()).as("public " + read).isEqualTo(503);
+        }
+    }
+
+    private HttpResponse<String> send(HttpClient client, String method, String path, String token) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Content-Type", "application/json")
+                .method(method, method.equals("GET") ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString("{}"));
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
     void unauthenticatedRequestsUseTheSharedErrorShape() throws Exception {
         HttpClient client = HttpClient.newHttpClient();
         HttpResponse<String> response = client.send(HttpRequest.newBuilder(
