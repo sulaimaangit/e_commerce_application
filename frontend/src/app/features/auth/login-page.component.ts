@@ -3,6 +3,12 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from './auth.service';
 import { AuthState } from '../../core/services/auth-state.service';
+import {
+  apiErrorMessage,
+  applyApiFieldErrors,
+  clearApiFieldErrors,
+  serverFieldError,
+} from '../../core/forms/api-field-errors';
 
 @Component({
   selector: 'app-login-page',
@@ -28,9 +34,13 @@ export class LoginPageComponent {
     const control = this.form.controls[name];
     return control.invalid && (control.touched || control.dirty);
   }
+  fieldError(name: 'email' | 'password', fallback: string): string {
+    return serverFieldError(this.form.controls[name], fallback);
+  }
   submit(): void {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.pending()) return;
+    clearApiFieldErrors(this.form);
     this.pending.set(true);
     this.error.set('');
     this.authService.login(this.form.getRawValue()).subscribe({
@@ -41,7 +51,12 @@ export class LoginPageComponent {
         void this.router.navigateByUrl(target.startsWith('/') ? target : '/');
       },
       error: (e) => {
-        this.error.set(e.message || 'We could not sign you in. Check your details and try again.');
+        const mapped = applyApiFieldErrors(this.form, e);
+        this.error.set(
+          mapped
+            ? ''
+            : apiErrorMessage(e, 'We could not sign you in. Check your details and try again.'),
+        );
         this.pending.set(false);
       },
     });

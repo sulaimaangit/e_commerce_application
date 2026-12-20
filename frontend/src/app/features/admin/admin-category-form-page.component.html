@@ -15,7 +15,7 @@
     <label for="category-name">Name</label>
     <input id="category-name" formControlName="name" maxlength="100" autocomplete="off" />
     @if (showError('name')) {
-      <small class="field-error">Enter a category name (up to 100 characters).</small>
+      <small class="field-error">{{ fieldError('name', 'Enter a category name (up to 100 characters).') }}</small>
     }
 
     <label for="category-description">Description</label>
@@ -26,7 +26,7 @@
       maxlength="500"
     ></textarea>
     @if (showError('description')) {
-      <small class="field-error">Description must be 500 characters or fewer.</small>
+      <small class="field-error">{{ fieldError('description', 'Description must be 500 characters or fewer.') }}</small>
     }
 
     <button class="button" type="submit" [disabled]="form.invalid || saving()">

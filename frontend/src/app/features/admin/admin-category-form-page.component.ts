@@ -2,6 +2,12 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AdminService } from './admin.service';
+import {
+  apiErrorMessage,
+  applyApiFieldErrors,
+  clearApiFieldErrors,
+  serverFieldError,
+} from '../../core/forms/api-field-errors';
 
 @Component({
   selector: 'app-admin-category-form-page',
@@ -25,11 +31,15 @@ export class AdminCategoryFormPageComponent {
     const control = this.form.controls[field];
     return control.invalid && (control.touched || control.dirty);
   }
+  fieldError(field: 'name' | 'description', fallback: string): string {
+    return serverFieldError(this.form.controls[field], fallback);
+  }
 
   submit(): void {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.saving()) return;
 
+    clearApiFieldErrors(this.form);
     this.saving.set(true);
     this.error.set('');
     this.success.set('');
@@ -40,7 +50,8 @@ export class AdminCategoryFormPageComponent {
         this.saving.set(false);
       },
       error: (error: { message?: string }) => {
-        this.error.set(error.message || 'Could not create the category.');
+        const mapped = applyApiFieldErrors(this.form, error);
+        this.error.set(mapped ? '' : apiErrorMessage(error, 'Could not create the category.'));
         this.saving.set(false);
       },
     });

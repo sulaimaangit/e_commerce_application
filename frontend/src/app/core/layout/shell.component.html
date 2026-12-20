@@ -42,6 +42,13 @@
     <span>© 2026 Field & Form</span>
   </div>
 </footer>
-@if (toast.message()) {
-  <div class="toast" role="status" aria-live="polite">{{ toast.message() }}</div>
+@if (toast.message() || toast.reference()) {
+  <div class="toast" role="status" aria-live="polite">
+    @if (toast.message()) {
+      <span>{{ toast.message() }}</span>
+    }
+    @if (toast.reference()) {
+      <small>Reference: {{ toast.reference() }}</small>
+    }
+  </div>
 }

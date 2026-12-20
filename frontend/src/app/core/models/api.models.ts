@@ -79,7 +79,11 @@ export interface Payment {
   createdAt: string;
 }
 export interface ApiError {
+  timestamp?: string;
   status: number;
+  code?: string;
   message: string;
-  fields?: Record<string, string>;
+  path?: string;
+  traceId?: string;
+  fieldErrors: { field: string; message: string }[];
 }

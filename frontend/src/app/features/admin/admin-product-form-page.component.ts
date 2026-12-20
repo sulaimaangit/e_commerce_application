@@ -2,6 +2,12 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AdminService } from './admin.service';
+import {
+  apiErrorMessage,
+  applyApiFieldErrors,
+  clearApiFieldErrors,
+  serverFieldError,
+} from '../../core/forms/api-field-errors';
 @Component({
   selector: 'app-admin-product-form-page',
   imports: [ReactiveFormsModule, RouterLink],
@@ -30,9 +36,13 @@ export class AdminProductFormPageComponent {
     const control = this.form.controls[field];
     return control.invalid && (control.touched || control.dirty);
   }
+  fieldError(field: keyof typeof this.form.controls, fallback: string): string {
+    return serverFieldError(this.form.controls[field], fallback);
+  }
   submit(): void {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.pending()) return;
+    clearApiFieldErrors(this.form);
     this.pending.set(true);
     this.service.createProduct(this.form.getRawValue()).subscribe({
       next: () => {
@@ -40,7 +50,8 @@ export class AdminProductFormPageComponent {
         void this.router.navigateByUrl('/admin/products');
       },
       error: (e) => {
-        this.error.set(e.message);
+        const mapped = applyApiFieldErrors(this.form, e);
+        this.error.set(mapped ? '' : apiErrorMessage(e, 'Could not create the product.'));
         this.pending.set(false);
       },
     });

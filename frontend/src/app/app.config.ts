@@ -34,8 +34,15 @@ export const appConfig: ApplicationConfig = {
       return authService.refresh().pipe(
         tap((result) => authState.setSession(result)),
         catchError((error: unknown) => {
-          if (errorStatus(error) !== 401) {
-            toast.show(errorMessage(error) ?? 'Unable to restore your session.');
+          const status = errorStatus(error);
+          if (status !== 401) {
+            const message = errorMessage(error) ?? 'Unable to restore your session.';
+            const traceId = errorTraceId(error);
+            if (status !== undefined && status >= 500 && traceId) {
+              toast.showWithReference(message, traceId);
+            } else {
+              toast.show(message);
+            }
           }
           return of(null);
         }),
@@ -60,4 +67,10 @@ function errorMessage(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null || !('message' in error)) return undefined;
   const message = (error as { message?: unknown }).message;
   return typeof message === 'string' ? message : undefined;
+}
+
+function errorTraceId(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('traceId' in error)) return undefined;
+  const traceId = (error as { traceId?: unknown }).traceId;
+  return typeof traceId === 'string' ? traceId : undefined;
 }

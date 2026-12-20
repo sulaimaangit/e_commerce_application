@@ -3,6 +3,12 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from './auth.service';
 import { AuthState } from '../../core/services/auth-state.service';
+import {
+  apiErrorMessage,
+  applyApiFieldErrors,
+  clearApiFieldErrors,
+  serverFieldError,
+} from '../../core/forms/api-field-errors';
 
 @Component({
   selector: 'app-register-page',
@@ -28,9 +34,13 @@ export class RegisterPageComponent {
     const c = this.form.controls[name];
     return c.invalid && (c.touched || c.dirty);
   }
+  fieldError(name: 'name' | 'email' | 'password', fallback: string): string {
+    return serverFieldError(this.form.controls[name], fallback);
+  }
   submit(): void {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.pending()) return;
+    clearApiFieldErrors(this.form);
     this.pending.set(true);
     this.service.register(this.form.getRawValue()).subscribe({
       next: (result) => {
@@ -39,7 +49,8 @@ export class RegisterPageComponent {
         void this.router.navigateByUrl('/');
       },
       error: (e) => {
-        this.error.set(e.message || 'We could not create your account.');
+        const mapped = applyApiFieldErrors(this.form, e);
+        this.error.set(mapped ? '' : apiErrorMessage(e, 'We could not create your account.'));
         this.pending.set(false);
       },
     });

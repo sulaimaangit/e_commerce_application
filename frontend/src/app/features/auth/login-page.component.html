@@ -19,7 +19,7 @@
         [attr.aria-invalid]="showError('email')"
     /></label>
     @if (showError('email')) {
-      <small class="error-text">Enter a valid email address.</small>
+      <small class="error-text">{{ fieldError('email', 'Enter a valid email address.') }}</small>
     }
     <label
       >Password<span class="password-field"
@@ -33,7 +33,7 @@
       ></label
     >
     @if (showError('password')) {
-      <small class="error-text">Password is required.</small>
+        <small class="error-text">{{ fieldError('password', 'Password is required.') }}</small>
     }
     <a class="forgot" routerLink="/auth/forgot-password">Forgot password?</a
     ><button class="button submit" type="submit" [disabled]="form.invalid || pending()">

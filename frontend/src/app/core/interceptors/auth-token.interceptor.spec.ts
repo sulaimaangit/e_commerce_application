@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { apiErrorInterceptor } from './error-handler.interceptor';
 import { authTokenInterceptor } from './auth-token.interceptor';
 import { AuthState } from '../services/auth-state.service';
+import { ToastService } from '../services/toast.service';
 
 describe('authTokenInterceptor', () => {
   let http: HttpClient;
@@ -57,5 +58,34 @@ describe('authTokenInterceptor', () => {
 
     expect(response).toEqual({ ok: true });
     expect(TestBed.inject(AuthState).token()).toBe('new-access-token');
+  });
+
+  it('preserves the shared error response fields', () => {
+    let received: unknown;
+    http.get('/api/orders').subscribe({ error: (error) => (received = error) });
+    httpTesting.expectOne('/api/orders').flush(
+      {
+        timestamp: '2026-12-20T10:00:00Z',
+        status: 400,
+        code: 'VALIDATION_FAILED',
+        message: 'Validation failed',
+        path: '/api/orders',
+        traceId: 'ref-123',
+        fieldErrors: [{ field: 'items', message: 'Required' }],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+
+    expect(received).toEqual({
+      timestamp: '2026-12-20T10:00:00Z',
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      message: 'Validation failed',
+      path: '/api/orders',
+      traceId: 'ref-123',
+      fieldErrors: [{ field: 'items', message: 'Required' }],
+    });
+    expect(received).not.toHaveProperty('fields');
+    expect(TestBed.inject(ToastService).reference()).toBe('');
   });
 });
