@@ -62,6 +62,23 @@ class GatewayAuthorizationIntegrationTest {
         }
     }
 
+    @Test
+    void adminInventoryRoutesAreAdminOnly() throws Exception {
+        HttpClient client = HttpClient.newHttpClient();
+        String[][] calls = {{"GET", "/api/admin/inventory"}, {"GET", "/api/admin/inventory/export"},
+                {"GET", "/api/admin/inventory/7"}, {"POST", "/api/admin/inventory/7/adjustments"},
+                {"PATCH", "/api/admin/inventory/7/threshold"}, {"GET", "/api/admin/orders/5"},
+                {"POST", "/api/admin/orders/5/cancel"}};
+        for (String[] call : calls) {
+            assertThat(send(client, call[0], call[1], null).statusCode()).as("anonymous " + call[1]).isEqualTo(401);
+            assertThat(send(client, call[0], call[1], token("ROLE_USER")).statusCode())
+                    .as("user " + call[0] + " " + call[1]).isEqualTo(403);
+            // authorised and routed, but no catalog or order instance is registered in this isolated test
+            assertThat(send(client, call[0], call[1], token("ROLE_ADMIN")).statusCode())
+                    .as("admin " + call[0] + " " + call[1]).isEqualTo(503);
+        }
+    }
+
     private HttpResponse<String> send(HttpClient client, String method, String path, String token) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Content-Type", "application/json")

@@ -10,12 +10,12 @@ import java.math.BigDecimal;
 public record ProductResponse(Long id, String name, String description, BigDecimal price,
                               Integer stockQuantity, String brand, String category,
                               String subCategory, String imageUrl,
-                              Long brandId, Long categoryId, Long subcategoryId) {
+                              Long brandId, Long categoryId, Long subcategoryId, String sku) {
     public static ProductResponse from(Product product, int stockQuantity) {
         return new ProductResponse(product.getId(), product.getName(), product.getDescription(), product.getPrice(),
                 stockQuantity, product.getBrand().getName(), product.getCategory().getName(),
                 product.getSubcategory() == null ? null : product.getSubcategory().getName(),
                 product.getImageUrl(), product.getBrand().getId(), product.getCategory().getId(),
-                product.getSubcategory() == null ? null : product.getSubcategory().getId());
+                product.getSubcategory() == null ? null : product.getSubcategory().getId(), product.getSku());
     }
 }

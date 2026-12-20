@@ -30,6 +30,12 @@ public class CatalogSagaListener {
                 var event = EventPayloads.parse(envelope, SagaEvents.OrderUpdated.class, mapper);
                 catalogService.reserveAndPublish(envelope.eventId(), event.orderId(), event.items());
             }
+            case "OrderStatusChanged" -> {
+                var event = EventPayloads.parse(envelope, SagaEvents.OrderStatusChanged.class, mapper);
+                if ("CONFIRMED".equals(event.status())) {
+                    catalogService.commitReservation(envelope.eventId(), event.orderId());
+                }
+            }
             case "OrderCancelled" -> {
                 var event = EventPayloads.parse(envelope, SagaEvents.OrderCancelled.class, mapper);
                 catalogService.releaseReservation(envelope.eventId(), event.orderId());

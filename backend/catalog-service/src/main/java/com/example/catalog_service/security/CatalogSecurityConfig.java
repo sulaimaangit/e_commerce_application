@@ -54,6 +54,7 @@ public class CatalogSecurityConfig {
                                 "/api/categories/{id}/deactivate", "/api/subcategories/{id}/deactivate")
                         .hasAuthority("ROLE_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/products/{id}").hasAuthority("ROLE_ADMIN")
+                        .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> writeError(request, response,

@@ -28,6 +28,15 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Validation failed", request, fields);
     }
 
+    /** A query/path value of the wrong type (e.g. from=yesterday, page=abc) is the caller's mistake. */
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ApiErrorResponse> typeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException exception,
+            HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Invalid request parameters", request,
+                List.of(new ApiErrorResponse.FieldError(exception.getName(), "Invalid value")));
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ApiErrorResponse> malformed(HttpServletRequest request) {
         return response(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Malformed request body", request, List.of());
@@ -62,6 +71,14 @@ public class GlobalExceptionHandler {
             code = "OUT_OF_STOCK";
         }
         return response(status, code, message, request, List.of());
+    }
+
+    /** Two writers raced on a versioned row; whoever lost must reload. */
+    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    ResponseEntity<ApiErrorResponse> staleWrite(HttpServletRequest request) {
+        return response(HttpStatus.CONFLICT, "CONFLICT",
+                "This product's stock was changed by someone else or by a new order. Reload and try again.", request,
+                List.of());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
