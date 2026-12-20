@@ -36,6 +36,7 @@ nbdist/
 .env
 .env.*
 !.env.example
+!.env.aws.example
 
 # Logs and OS files
 logs/
@@ -62,3 +63,7 @@ README.*
 **/README
 **/README.*
 !/README.md
+!/scripts/db/README.md
+
+# Local architecture reference
+/ARCHITECTURE.md

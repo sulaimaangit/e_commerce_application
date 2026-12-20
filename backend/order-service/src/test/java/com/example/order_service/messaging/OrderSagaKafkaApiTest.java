@@ -32,16 +32,33 @@ import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(properties = {"eureka.client.enabled=false",
         "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}"})
 @AutoConfigureMockMvc
+@Testcontainers(disabledWithoutDocker = true)
 @EmbeddedKafka(partitions = 1, topics = {EventTopics.ORDER_EVENTS, EventTopics.INVENTORY_EVENTS,
         EventTopics.PAYMENT_EVENTS, EventTopics.PRODUCT_EVENTS,
         EventTopics.ORDER_EVENTS + ".DLT", EventTopics.INVENTORY_EVENTS + ".DLT",
         EventTopics.PAYMENT_EVENTS + ".DLT", EventTopics.PRODUCT_EVENTS + ".DLT"})
 class OrderSagaKafkaApiTest {
+    @Container
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry properties) {
+        properties.add("spring.datasource.url", postgres::getJdbcUrl);
+        properties.add("spring.datasource.username", postgres::getUsername);
+        properties.add("spring.datasource.password", postgres::getPassword);
+        properties.add("spring.datasource.driver-class-name", postgres::getDriverClassName);
+    }
+
     @TestConfiguration
     static class SagaEmulators {
         @Bean(name = "mockProductCatalogClient") @Primary

@@ -1,6 +1,6 @@
 # E-commerce microservices
 
-Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend. Services register with Eureka, use a shared development PostgreSQL server with a separate database per data-owning service, and exchange Saga events through Kafka. Cart data is stored in the order database. Use the API Gateway at `http://localhost:8080` for application requests.
+Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend. Services register with Eureka, use an external PostgreSQL server with a separate database per data-owning service, and exchange Saga events through Kafka. Cart data is stored in the `order` database. Use the API Gateway at `http://localhost:8080` for application requests.
 
 ## Repository layout
 
@@ -8,28 +8,31 @@ The backend source, Gradle wrapper, services, Docker Compose file, Dockerfiles, 
 
 The Angular application is under `frontend/`.
 
+This README and `docs/database.md` document the application setup, service operations, and database architecture.
+
 ## Services
 
 The storefront and checkout target the Indian market: catalog and order amounts are in INR, the UI uses the `en-IN` locale, and displayed dates use India Standard Time (`Asia/Kolkata`). No currency conversion or tax calculation is applied.
 
 | Service | Purpose | Container port | Compose host port |
 | --- | --- | ---: | ---: |
-| registry-service | Eureka registry | 8761 | internal only |
+| registry-service | Eureka registry | 8761 | 127.0.0.1:8761 |
 | gateway-service | JWT validation, authorization, routing | 8080 | 8080 |
-| auth-service | Registration, login, refresh, bootstrap admin, customer profiles and addresses | 8083 | internal only |
-| catalog-service | Product, category, stock, and inventory reservations | 8081 | internal only |
-| order-service | Orders, PostgreSQL carts, sales, and notifications | 8087 | internal only |
-| payment-service | Test payment intents and signed webhooks | 8088 | internal only |
-| PostgreSQL | Per-service databases | 5432 | internal only |
+| auth-service | Registration, login, refresh, bootstrap admin, current-user lookup | 8083 | 127.0.0.1:8083 |
+| catalog-service | Product, category, stock, and inventory reservations | 8081 | 127.0.0.1:8081 |
+| order-service | Orders, PostgreSQL carts, sales; notification route is a placeholder | 8087 | 127.0.0.1:8087 |
+| payment-service | Test payment intents and signed webhooks | 8088 | 127.0.0.1:8088 |
+| frontend | Angular SPA served by Nginx | 80 | 127.0.0.1:4200 |
+| PostgreSQL | Per-service databases | 5432 | External by default; optional Compose profile |
 | Kafka | Saga event broker | 9092 | internal only |
 
-PostgreSQL is one container hosting four active databases: `Users`, `Catalog`, `Orders`, and `Payments`. The existing database names and PostgreSQL 18 image are retained to preserve compatibility with the current persisted volume; changing database names or downgrading the PostgreSQL major version requires an explicit data migration. Existing initialized volumes may also retain legacy databases; this phase does not drop them. Authentication, customer profiles, and addresses use `Users`; products and inventory use `Catalog`; carts, orders, and sales use `Orders`; payments use `Payments`. Existing deployments still need the earlier documented profile, catalog/inventory, sales, and cart data migrations. No currency-column migration is needed for the single-currency INR catalog/order model; payment rows continue to record their currency explicitly.
+The four service-owned PostgreSQL databases are exactly `auth`, `catalog`, `order`, and `payment`; all four services use the shared login role `ecomm`. Services connect to a PostgreSQL 18 endpoint configured by environment variables. Flyway is the only application-schema mechanism; Hibernate schema updates are disabled. See [docs/database.md](docs/database.md) for pgAdmin setup, optional container mode, safe migration, backups, and AWS RDS.
 
 ## Requirements
 
 - Docker Desktop (or Docker Engine) with Compose v2
 - Java 21 and the Gradle wrapper for local builds
-- Docker memory limits: 384 MiB per Java service (256 MiB for Eureka), 256 MiB for PostgreSQL, and 512 MiB for Kafka
+- Docker memory limits: 384 MiB per Java service (256 MiB for Eureka), 64 MiB for the frontend, and 512 MiB for Kafka. The optional PostgreSQL container has a 256 MiB limit.
 - Optional: Stripe CLI and Stripe test credentials for real test-mode payment confirmation
 
 ## Start the full stack
@@ -45,7 +48,7 @@ docker stats --no-stream
 docker images
 ```
 
-Only the gateway publishes a host port; services, PostgreSQL, and Kafka are reachable only on the Compose network. Each Spring service has a health check, and startup waits for its dependencies to become healthy. Java services use layered Spring Boot jars in non-root JRE Alpine images. PostgreSQL's initialization scripts create the four service databases only when the data volume is initialized for the first time; they do not run against an existing volume. The existing PostgreSQL 18 volume is intentionally retained rather than attempting an unsafe major-version downgrade. Services run Flyway migrations where configured. Check startup and consumer logs with:
+The local PostgreSQL 18 server must be running and bootstrapped before the default Compose stack starts. The gateway is bound on host port 8080; the storefront is loopback-only on port 4200. Eureka and backend service diagnostic ports are also loopback-only. Containers reach the host database through `host.docker.internal`; Kafka remains on the Compose network. Service readiness checks include the database health indicator, and the gateway waits for healthy business services. Java services use layered Spring Boot jars in non-root JRE Alpine images. The optional `local-db-container` profile uses the retained `postgres-data` volume and initializes the lowercase databases only on a brand-new volume. It is not started by default. Check startup and consumer logs with:
 
 Compose limits Java heap sizing to 50% of each container's memory limit. The registry remains enabled; only its Compose `local` profile disables Eureka self-preservation and shortens the response-cache and eviction intervals. Eureka clients renew leases every 10 seconds with a 30-second expiration.
 
@@ -53,27 +56,28 @@ Compose limits Java heap sizing to 50% of each container's memory limit. The reg
 docker compose logs -f gateway-service auth-service catalog-service order-service payment-service
 ```
 
-Stop the containers while keeping local database data:
+Stop the application containers. This does not affect the external PostgreSQL data:
 
 ```sh
 docker compose down
 ```
 
-To reset the local data as well:
-
-```sh
-docker compose down -v
-```
-
-`down -v` deletes the local PostgreSQL volume, including registered accounts and orders.
+Do not use `docker compose down -v`: the optional `postgres-data` volume may contain legacy source data used for migration.
 
 ## Development configuration
 
-Compose credentials are read from `backend/.env`; it is ignored by Git. Start with `Copy-Item backend/.env.example backend/.env` on Windows or `cp backend/.env.example backend/.env` on Linux/macOS, then replace the fake values. When reusing an initialized database volume, keep `POSTGRES_USER` and `POSTGRES_PASSWORD` aligned with its existing database role: the PostgreSQL image does not rotate credentials on an existing volume. Set a strong PostgreSQL password, a base64-encoded JWT signing key of at least 48 bytes, and a strong bootstrap-admin password before starting a fresh stack:
+Compose configuration is read from the ignored `backend/.env`. Copy `backend/.env.example` to that path, replace every placeholder, then set the shared database-role password from that file in pgAdmin or interactively with `psql`'s `\password` command. The bootstrap SQL contains no passwords. For AWS, use `backend/.env.aws.example` as a variable template and inject actual credentials from Secrets Manager or SSM rather than saving them in a file. The database variables are documented in [docs/database.md](docs/database.md). Keep a base64-encoded JWT signing key of at least 48 bytes and a strong bootstrap-admin password:
 
 ```dotenv
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=<strong-database-password>
+DB_HOST=host.docker.internal
+DB_PORT=5432
+DB_SSL_MODE=disable
+APP_DB_USERNAME=ecomm
+APP_DB_PASSWORD=<strong-shared-database-password>
+AUTH_DB_NAME=auth
+CATALOG_DB_NAME=catalog
+ORDER_DB_NAME=order
+PAYMENT_DB_NAME=payment
 JWT_SECRET=<base64-encoded-secret-of-at-least-48-bytes>
 JWT_EXPIRATION_MS=900000
 JWT_REFRESH_EXPIRATION_MS=604800000
@@ -82,6 +86,7 @@ AUTH_REFRESH_COOKIE_SECURE=false
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=<strong-admin-password>
 SPRING_PROFILES_ACTIVE=filelog
+REGISTRY_SPRING_PROFILES_ACTIVE=filelog,local
 APP_LOG_DIR=/logs
 CORS_ORIGINS=http://localhost:3000,http://localhost:5173
 IDEMPOTENCY_REQUIRED=false
@@ -131,13 +136,14 @@ The gateway applies a local fixed-window limit of 10 login requests and 20 check
 6. Poll **Orders → Get order**. With the Stripe test provider, confirm the payment intent in a payment client; the signed webhook drives the order to `CONFIRMED`. With the default stub, an intent is created but no success webhook is generated.
 7. Admin can use **Orders → Update order status** for the supported progression `CONFIRMED → PACKED → SHIPPED → DELIVERED`. Order status changes trigger an asynchronous in-process development email log. Admin sales reports are available at `GET /api/sales`; cancelling an order restores its inventory reservation and refunds a succeeded payment.
 
-The Postman collection also includes profile/address, cart, product search, order cancellation, payment lookup, sales reporting, notification capabilities, and health requests. Run requests manually in the workflow order above rather than running every collection item as one sequence: order cancellation and the admin shipment progression are alternative paths, and shipment requires a confirmed payment. Postman stores the HttpOnly refresh cookie in its cookie jar; the refresh request updates the access token variable without exposing the refresh token in JSON.
+The Postman collection also contains requests for profile/address, cart, product search, order cancellation, payment lookup, sales reporting, notification capabilities, and health. Profile/address and notification requests are placeholders for APIs not currently implemented. Run requests manually in the workflow order above rather than running every collection item as one sequence: order cancellation and the admin shipment progression are alternative paths, and shipment requires a confirmed payment. Postman stores the HttpOnly refresh cookie in its cookie jar; the refresh request updates the access token variable without exposing the refresh token in JSON.
 
 ## Useful URLs
 
 - Gateway health: `http://localhost:8080/actuator/health`
-- Eureka and service endpoints are internal to the Compose network; only the gateway has a published port.
-- Notification capability check: `GET http://localhost:8080/api/notifications/capabilities` (requires a bearer token through the gateway)
+- Storefront: `http://localhost:4200`; catalog API through Nginx: `http://localhost:4200/api/products`
+- Eureka dashboard: `http://localhost:8761`; Eureka and backend diagnostic ports are bound to loopback
+- The gateway declares `/api/notifications/**`, but the order service does not currently implement a notification controller; its Postman capability request is a placeholder.
 
 ## Build and test without Docker
 
@@ -190,22 +196,22 @@ Build the small Nginx image from the repository root with:
 docker build -t ecommerce-ui:local ./frontend
 ```
 
-The container serves the SPA, enables gzip and hashed asset caching, and proxies `/api/` to the Compose service name `gateway-service:8080`. Run it on the same Docker network as the backend Compose stack for API access. The backend Compose file is unchanged.
+The container serves the SPA, enables gzip and hashed asset caching, and proxies `/api/` to the Compose service name `gateway-service:8080`. The frontend is included in `backend/docker-compose.yml`; the normal `docker compose up --build -d` command builds and starts it with the backend stack.
 
 ## PostgreSQL backups and restore
 
-Keep the Compose PostgreSQL service running, then create custom-format dumps of `Users`, `Catalog`, `Orders`, and `Payments`:
+Install PostgreSQL client tools on the host. The scripts use `TARGET_DB_HOST`, `DB_PORT`, `DB_SSL_MODE`, and the corresponding service username/password values from the environment or ignored `backend/.env`. They back up only the exact databases `auth`, `catalog`, `order`, and `payment`:
 
 ```sh
 bash scripts/backup-postgres.sh
 ```
 
-Backups are written to `backups/postgres/` with Asia/Kolkata timestamps and restricted file permissions. The script keeps the newest seven dumps per database and reads Compose credentials from `backend/.env`; it does not print credentials. Protect this directory as sensitive customer data and encrypt backups before copying them off-host.
+Backups are written to `backups/postgres/` with Asia/Kolkata timestamps and restricted file permissions. The script keeps the newest seven dumps per database and does not print credentials. Protect this directory as sensitive customer data and encrypt backups before copying them off-host.
 
-Restore a dump only into a new, empty database name; the script refuses an existing target and never drops or overwrites a database:
+Restore only into the corresponding empty service database; the script refuses non-empty targets and never creates, drops, or overwrites a database:
 
 ```sh
-bash scripts/restore-postgres.sh backups/postgres/Catalog-YYYYMMDD-HHMMSS.dump scratch_restore_catalog
+bash scripts/restore-postgres.sh backups/postgres/catalog-YYYYMMDD-HHMMSS.dump catalog
 ```
 
 Schedule a daily backup for 03:00 Asia/Kolkata by placing this in the crontab:
@@ -222,7 +228,7 @@ CRON_TZ=Asia/Kolkata
 - Payment intent creation and payment webhook status changes record their resulting events in the payment database's outbox. Order status changes and their events are committed together.
 - Outbox publishers poll small batches every 1.5 seconds, publish to the existing topics with the aggregate key, retry failures with bounded exponential backoff, and retain published rows for three days. Delivery is at least once; consumers use event-ID deduplication and idempotent state transitions.
 - A successful payment webhook results in `PaymentSucceeded`; order confirms, the local cart is cleared in the order transaction, and an asynchronous in-process listener logs the status notification.
-- Order cancellation triggers payment cancellation/refund. Catalog currently does not consume `OrderCancelled` to release reserved inventory; this remains a known gap.
+- Order cancellation triggers payment cancellation/refund and catalog consumes `OrderCancelled` to release reserved inventory.
 - Admin status updates publish `OrderStatusChanged` for external consumers; an in-process listener logs a development email addressed to the order owner.
 
 Outbox publishers process at most 10 rows per batch and poll every 1.5 seconds by default. Kafka delivery is at least once; duplicate delivery is guarded by processed-event records and existing idempotent state checks. Failed sends use bounded exponential backoff, and published rows are deleted after three days. No new dependency or service container is required.

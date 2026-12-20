@@ -30,10 +30,10 @@ spring:
         "[fetch.max.bytes]": 1048576
         "[max.partition.fetch.bytes]": 1048576
   datasource:
-    url: ${DB_URL:jdbc:h2:mem:paymentsdb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL}
-    username: ${DB_USERNAME:sa}
-    password: ${DB_PASSWORD:}
-    driver-class-name: ${DB_DRIVER:org.h2.Driver}
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=${DB_SSL_MODE}&connectTimeout=10
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 5
       connection-timeout: 5000
@@ -64,4 +64,12 @@ app:
     stripe-secret-key: ${STRIPE_SECRET_KEY:}
     stripe-webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
     webhook-tolerance-seconds: ${WEBHOOK_TOLERANCE_SECONDS:300}
-management.endpoints.web.exposure.include: health,info
+management:
+  endpoints.web.exposure.include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
