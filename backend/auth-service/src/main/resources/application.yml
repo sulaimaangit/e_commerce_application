@@ -45,6 +45,9 @@ app:
     refresh-cookie:
       enabled: ${AUTH_REFRESH_COOKIE_ENABLED:true}
       secure: ${AUTH_REFRESH_COOKIE_SECURE:false}
+  google:
+    # Public OAuth client id (no secret is used). Empty disables Sign in with Google.
+    client-id: ${GOOGLE_CLIENT_ID:}
   bootstrap-admin:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}

@@ -11,6 +11,8 @@ export const authTokenInterceptor: HttpInterceptorFn = (request, next) => {
   if (!token || !request.url.startsWith('/api/') || [
     '/api/auth/login',
     '/api/auth/register',
+    '/api/auth/google',
+    '/api/auth/config',
     '/api/auth/refresh',
     '/api/auth/logout',
   ].includes(path)) {

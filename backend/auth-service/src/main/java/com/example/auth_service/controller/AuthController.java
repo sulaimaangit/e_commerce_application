@@ -2,6 +2,9 @@ package com.example.auth_service.controller;
 
 import com.example.auth_service.dto.AuthResponse;
 import com.example.auth_service.dto.AuthTokenResponse;
+import com.example.auth_service.dto.GoogleLoginRequest;
+import com.example.auth_service.dto.AuthConfigResponse;
+import com.example.auth_service.security.GoogleIdTokenVerifier;
 import com.example.auth_service.dto.LoginRequest;
 import com.example.auth_service.dto.RefreshRequest;
 import com.example.auth_service.dto.RegisterRequest;
@@ -36,12 +39,18 @@ public class AuthController {
     private final boolean refreshCookieEnabled;
     private final boolean refreshCookieSecure;
     private final long refreshExpirationMillis;
+    private final GoogleIdTokenVerifier googleVerifier;
+    private final String googleClientId;
 
     public AuthController(AuthService authService,
             @Value("${app.auth.refresh-cookie.enabled:true}") boolean refreshCookieEnabled,
             @Value("${app.auth.refresh-cookie.secure:false}") boolean refreshCookieSecure,
-            @Value("${app.jwt.refresh-expiration-ms}") long refreshExpirationMillis) {
+            @Value("${app.jwt.refresh-expiration-ms}") long refreshExpirationMillis,
+            GoogleIdTokenVerifier googleVerifier,
+            @Value("${app.google.client-id:}") String googleClientId) {
         this.authService = authService;
+        this.googleVerifier = googleVerifier;
+        this.googleClientId = googleClientId == null ? "" : googleClientId.trim();
         this.refreshCookieEnabled = refreshCookieEnabled;
         this.refreshCookieSecure = refreshCookieSecure;
         this.refreshExpirationMillis = refreshExpirationMillis;
@@ -55,6 +64,17 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
         return authenticationResponse(authService.login(request), HttpStatus.OK);
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<?> google(@Valid @RequestBody GoogleLoginRequest request) {
+        return authenticationResponse(authService.loginWithGoogle(request.idToken()), HttpStatus.OK);
+    }
+
+    /** Public sign-in options, so the page knows whether to offer Google and with which client id. */
+    @GetMapping("/config")
+    public AuthConfigResponse config() {
+        return new AuthConfigResponse(googleVerifier.configured(), googleClientId);
     }
 
     @PostMapping("/refresh")

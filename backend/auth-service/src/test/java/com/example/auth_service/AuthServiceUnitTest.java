@@ -42,7 +42,7 @@ class AuthServiceUnitTest {
             user.setId(42L);
             return user;
         });
-        when(jwtService.generateAccessToken(any(UserAuth.class))).thenReturn("access-token");
+        when(jwtService.generateAccessToken(any(UserAuth.class), any(java.util.UUID.class))).thenReturn("access-token");
         when(jwtService.generateRefreshToken(any(UserAuth.class), any(UUID.class))).thenReturn("refresh-token");
         when(jwtService.extractRefreshClaims("refresh-token")).thenReturn(new RefreshTokenClaims(
                 "user@example.com", UUID.randomUUID(), Instant.now().plusSeconds(600), false));

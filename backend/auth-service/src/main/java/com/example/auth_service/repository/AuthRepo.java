@@ -9,4 +9,6 @@ public interface AuthRepo extends JpaRepository<UserAuth, Long> {
     Optional<UserAuth> findByEmail(String email);
 
     boolean existsByEmail(String email);
+
+    Optional<UserAuth> findByGoogleSubject(String googleSubject);
 }

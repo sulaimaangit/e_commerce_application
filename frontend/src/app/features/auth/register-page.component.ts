@@ -1,20 +1,20 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
+import { AuthResult } from './auth.models';
 import { AuthService } from './auth.service';
-import { AuthState } from '../../core/services/auth-state.service';
+import { GoogleButtonComponent } from './google-button.component';
+import { SignInFlow } from './sign-in-flow.service';
 import {
   apiErrorMessage,
   applyApiFieldErrors,
   clearApiFieldErrors,
   serverFieldError,
 } from '../../core/forms/api-field-errors';
-import { CartService } from '../cart/cart.service';
-import { ToastService } from '../../core/services/toast.service';
 
 @Component({
   selector: 'app-register-page',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, GoogleButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './register-page.component.html',
   styleUrl: './register-page.component.scss',
@@ -22,10 +22,7 @@ import { ToastService } from '../../core/services/toast.service';
 export class RegisterPageComponent {
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(AuthService);
-  private readonly auth = inject(AuthState);
-  private readonly router = inject(Router);
-  private readonly cart = inject(CartService);
-  private readonly toast = inject(ToastService);
+  private readonly flow = inject(SignInFlow);
   readonly pending = signal(false);
   readonly error = signal('');
   readonly showPassword = signal(false);
@@ -47,19 +44,7 @@ export class RegisterPageComponent {
     clearApiFieldErrors(this.form);
     this.pending.set(true);
     this.service.register(this.form.getRawValue()).subscribe({
-      next: (result) => {
-        this.auth.setSession(result);
-        this.cart.mergeGuestCart().subscribe({
-          next: (failedCount) => {
-            this.notifyCartMerge(failedCount);
-            this.finishSignIn();
-          },
-          error: () => {
-            this.toast.show('Your saved cart could not be synced. It remains saved in this browser.');
-            this.finishSignIn();
-          },
-        });
-      },
+      next: (result) => this.finish(result),
       error: (e) => {
         const mapped = applyApiFieldErrors(this.form, e);
         this.error.set(mapped ? '' : apiErrorMessage(e, 'We could not create your account.'));
@@ -68,17 +53,8 @@ export class RegisterPageComponent {
     });
   }
 
-  private notifyCartMerge(failedCount: number): void {
-    if (failedCount === 0) return;
-    this.toast.show(
-      failedCount === 1
-        ? 'One saved item could not be added; it may be unavailable.'
-        : `${failedCount} saved items could not be added; they may be unavailable.`,
-    );
-  }
-
-  private finishSignIn(): void {
-    this.pending.set(false);
-    void this.router.navigateByUrl('/');
+  /** Used by both the registration form and the Google button. */
+  finish(result: AuthResult): void {
+    void this.flow.complete(result, null).then(() => this.pending.set(false));
   }
 }

@@ -39,6 +39,8 @@
     ><button class="button submit" type="submit" [disabled]="form.invalid || pending()">
       {{ pending() ? 'Signing in…' : 'Sign in' }}
     </button>
+    <div class="or" role="separator"><span>or</span></div>
+    <app-google-button (authenticated)="finish($event)" />
     <p class="switch">New to RigForge? <a routerLink="/auth/register">Create an account</a></p>
   </form>
 </section>

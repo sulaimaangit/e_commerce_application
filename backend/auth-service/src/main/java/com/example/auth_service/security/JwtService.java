@@ -36,6 +36,15 @@ public class JwtService {
         return generateToken(user, "access", accessExpirationMillis);
     }
 
+    /**
+     * An access token that also names the refresh-token family (session) it belongs to, in the {@code sid} claim.
+     * Account endpoints use it to keep the caller's own session when revoking all the others; the refresh cookie
+     * itself is only sent to /api/auth, so they cannot see it.
+     */
+    public String generateAccessToken(UserAuth user, UUID sessionFamilyId) {
+        return generateToken(user, "access", accessExpirationMillis, null, sessionFamilyId);
+    }
+
     public String generateRefreshToken(UserAuth user, UUID familyId) {
         return generateToken(user, "refresh", refreshExpirationMillis, familyId);
     }
@@ -45,6 +54,11 @@ public class JwtService {
     }
 
     private String generateToken(UserAuth user, String tokenType, long expirationMillis, UUID familyId) {
+        return generateToken(user, tokenType, expirationMillis, familyId, null);
+    }
+
+    private String generateToken(UserAuth user, String tokenType, long expirationMillis, UUID familyId,
+            UUID sessionId) {
         Instant now = Instant.now();
         var token = Jwts.builder()
                 .subject(user.getEmail())
@@ -57,6 +71,9 @@ public class JwtService {
                 .expiration(Date.from(now.plusMillis(expirationMillis)));
         if (familyId != null) {
             token.claim("familyId", familyId.toString());
+        }
+        if (sessionId != null) {
+            token.claim("sid", sessionId.toString());
         }
         return token.signWith(signingKey).compact();
     }
