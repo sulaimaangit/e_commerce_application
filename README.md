@@ -47,6 +47,8 @@ docker images
 
 Only the gateway publishes a host port; services, PostgreSQL, and Kafka are reachable only on the Compose network. Each Spring service has a health check, and startup waits for its dependencies to become healthy. Java services use layered Spring Boot jars in non-root JRE Alpine images. PostgreSQL's initialization scripts create the four service databases only when the data volume is initialized for the first time; they do not run against an existing volume. The existing PostgreSQL 18 volume is intentionally retained rather than attempting an unsafe major-version downgrade. Services run Flyway migrations where configured. Check startup and consumer logs with:
 
+Compose limits Java heap sizing to 50% of each container's memory limit. The registry remains enabled; only its Compose `local` profile disables Eureka self-preservation and shortens the response-cache and eviction intervals. Eureka clients renew leases every 10 seconds with a 30-second expiration.
+
 ```sh
 docker compose logs -f gateway-service auth-service catalog-service order-service payment-service
 ```
