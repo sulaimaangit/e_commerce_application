@@ -1,10 +1,13 @@
 <section class="container page">
   <a routerLink="/admin/products">← Products</a>
   <span class="eyebrow">Catalog</span>
-  <h1>New product</h1>
+  <h1>{{ productId === null ? 'New product' : 'Edit product' }}</h1>
   @if (error()) {
     <p class="error-text" role="alert">{{ error() }}</p>
   }
+  @if (loading()) {
+    <p>Loading product…</p>
+  } @else {
   <form class="surface form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <label for="name">Name</label>
     <input id="name" formControlName="name" maxlength="150" autocomplete="off" />
@@ -27,7 +30,7 @@
         }
       </div>
       <div class="field">
-        <label for="stock">Initial stock</label>
+        <label for="stock">{{ productId === null ? 'Initial stock' : 'Available stock' }}</label>
         <input id="stock" formControlName="stockQuantity" type="number" min="0" step="1" />
         @if (showError('stockQuantity')) {
           <small class="field-error">{{ fieldError('stockQuantity', 'Stock must be a whole number of zero or more.') }}</small>
@@ -65,7 +68,29 @@
     }
 
     <button class="button" type="submit" [disabled]="form.invalid || pending()">
-      {{ pending() ? 'Saving…' : 'Create product' }}
+      {{ pending() ? 'Saving…' : productId === null ? 'Create product' : 'Save changes' }}
     </button>
   </form>
+  @if (productId !== null) {
+    <div class="surface danger-zone">
+      <div>
+        <strong>Delete product</strong>
+        <small>Removes it from the shop. Existing orders keep their history.</small>
+      </div>
+      @if (!confirmingDelete()) {
+        <button class="button button-danger" type="button" (click)="askDelete()">Delete product</button>
+      } @else {
+        <div class="confirm" role="alertdialog" aria-label="Confirm delete">
+          <span>Delete this product permanently from the shop?</span>
+          <button class="button button-danger" type="button" [disabled]="deleting()" (click)="confirmDelete()">
+            {{ deleting() ? 'Deleting…' : 'Yes, delete' }}
+          </button>
+          <button class="button button-secondary" type="button" [disabled]="deleting()" (click)="cancelDelete()">
+            Cancel
+          </button>
+        </div>
+      }
+    </div>
+  }
+  }
 </section>
