@@ -89,4 +89,89 @@ class PaymentServiceImplTest {
         verify(outboxEvents).publish(eq(EventTopics.PAYMENT_EVENTS), eq(17L), any(SagaEvents.PaymentIntentFailed.class));
         verify(payments, never()).save(any(Payment.class));
     }
+
+    private Payment payment(PaymentStatus status) {
+        Payment payment = new Payment();
+        payment.setId(50L); payment.setOrderId(60L); payment.setOwnerEmail("buyer@example.com");
+        payment.setAmount(new BigDecimal("900.00")); payment.setCurrency("INR");
+        payment.setStatus(status); payment.setGatewayIntentId("pi_test_50");
+        return payment;
+    }
+
+    @Test
+    void storesTheChosenPaymentMethodAndProviderAndDefaultsToCardWhenMissing() {
+        when(gateway.name()).thenReturn("stripe");
+        when(payments.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(gateway.createIntent(any(), any(), any(), any())).thenReturn(new GatewayIntent("pi_1", "s_1"));
+        when(payments.save(any(Payment.class))).thenAnswer(call -> call.getArgument(0));
+
+        var upi = service.createIntent(new PaymentCreateRequest(21L, "buyer@example.com",
+                new BigDecimal("10.00"), "INR", "k-21", "upi"));
+        var legacy = service.createIntent(new PaymentCreateRequest(22L, "buyer@example.com",
+                new BigDecimal("10.00"), "INR", "k-22"));
+        var odd = service.createIntent(new PaymentCreateRequest(23L, "buyer@example.com",
+                new BigDecimal("10.00"), "INR", "k-23", "bitcoin"));
+
+        assertThat(upi.paymentMethod()).isEqualTo("UPI");
+        assertThat(upi.provider()).isEqualTo("stripe");
+        assertThat(legacy.paymentMethod()).isEqualTo("CARD");
+        assertThat(odd.paymentMethod()).isEqualTo("UNKNOWN");
+    }
+
+    @Test
+    void sagaIntentCreatedEventCarriesMethodAndProvider() {
+        when(gateway.name()).thenReturn("stub");
+        when(payments.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(gateway.createIntent(any(), any(), any(), any())).thenReturn(new GatewayIntent("pi_test_9", "s_9"));
+        when(payments.save(any(Payment.class))).thenAnswer(call -> { Payment p = call.getArgument(0); p.setId(9L); return p; });
+
+        service.createSagaIntent(new PaymentCreateRequest(31L, "buyer@example.com", new BigDecimal("10.00"), "INR",
+                "k-31", "NET_BANKING"));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(outboxEvents).publish(eq(EventTopics.PAYMENT_EVENTS), eq(31L), captor.capture());
+        var event = (SagaEvents.PaymentIntentCreated) captor.getValue();
+        assertThat(event.paymentMethod()).isEqualTo("NET_BANKING");
+        assertThat(event.provider()).isEqualTo("stub");
+    }
+
+    @Test
+    void cancellingAnUnpaidPaymentPublishesPaymentCancelled() {
+        Payment unpaid = payment(PaymentStatus.REQUIRES_PAYMENT);
+        when(payments.findById(50L)).thenReturn(Optional.of(unpaid));
+
+        service.cancelOrRefund(50L);
+
+        assertThat(unpaid.getStatus()).isEqualTo(PaymentStatus.CANCELED);
+        verify(outboxEvents).publish(EventTopics.PAYMENT_EVENTS, 60L, new SagaEvents.PaymentCancelled(60L, 50L));
+    }
+
+    @Test
+    void refundingASucceededPaymentRecordsRefundDetailsAndPublishesPaymentRefunded() {
+        Payment paid = payment(PaymentStatus.SUCCEEDED);
+        when(payments.findById(50L)).thenReturn(Optional.of(paid));
+        when(gateway.refund(any(), any())).thenReturn("re_test_1");
+
+        service.cancelOrRefund(50L);
+
+        assertThat(paid.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(paid.getRefundStatus()).isEqualTo("REFUNDED");
+        assertThat(paid.getRefundAmount()).isEqualByComparingTo("900.00");
+        assertThat(paid.getRefundReference()).isEqualTo("re_test_1");
+        assertThat(paid.getRefundedAt()).isNotNull();
+        var captor = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(outboxEvents).publish(eq(EventTopics.PAYMENT_EVENTS), eq(60L), captor.capture());
+        var event = (SagaEvents.PaymentRefunded) captor.getValue();
+        assertThat(event.amount()).isEqualByComparingTo("900.00");
+        assertThat(event.refundedAt()).isNotNull();
+    }
+
+    @Test
+    void anAlreadyRefundedOrFailedPaymentIsLeftAloneAndPublishesNothing() {
+        Payment refunded = payment(PaymentStatus.REFUNDED);
+        when(payments.findById(50L)).thenReturn(Optional.of(refunded));
+        service.cancelOrRefund(50L);
+        verify(outboxEvents, never()).publish(any(), any(), any());
+        verify(gateway, never()).refund(any(), any());
+    }
 }

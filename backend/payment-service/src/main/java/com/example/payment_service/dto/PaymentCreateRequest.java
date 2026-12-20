@@ -13,4 +13,10 @@ import java.math.BigDecimal;
 public record PaymentCreateRequest(@NotNull @Positive Long orderId, @NotBlank @Email String ownerEmail,
         @NotNull @DecimalMin("0.01") @Digits(integer = 10, fraction = 2) BigDecimal amount,
         @NotBlank @Pattern(regexp = "INR") String currency,
-        @NotBlank @Size(max = 128) String idempotencyKey) { }
+        @NotBlank @Size(max = 128) String idempotencyKey,
+        @Size(max = 20) String paymentMethod) {
+    public PaymentCreateRequest(Long orderId, String ownerEmail, BigDecimal amount, String currency,
+            String idempotencyKey) {
+        this(orderId, ownerEmail, amount, currency, idempotencyKey, null);
+    }
+}

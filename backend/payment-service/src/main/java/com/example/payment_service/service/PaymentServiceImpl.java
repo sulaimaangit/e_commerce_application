@@ -6,6 +6,7 @@ import com.example.payment_service.dto.PaymentCreateRequest;
 import com.example.payment_service.dto.PaymentResponse;
 import com.example.payment_service.dto.StripeEvent;
 import com.example.payment_service.entity.Payment;
+import com.example.payment_service.entity.PaymentMethod;
 import com.example.payment_service.entity.PaymentStatus;
 import com.example.payment_service.idempotency.IdempotencyClaim;
 import com.example.payment_service.idempotency.IdempotencyCoordinator;
@@ -91,6 +92,8 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setIdempotencyKey(request.idempotencyKey());
         payment.setGatewayIntentId(intent.id());
         payment.setClientSecret(intent.clientSecret());
+        payment.setPaymentMethod(PaymentMethod.fromRequest(request.paymentMethod()));
+        payment.setProvider(gateway.name() == null ? "unknown" : gateway.name());
         return PaymentResponse.from(payments.save(payment));
     }
 
@@ -136,8 +139,8 @@ public class PaymentServiceImpl implements PaymentService {
         if (payment.getStatus() != PaymentStatus.SUCCEEDED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a succeeded payment can be refunded");
         }
-        gateway.refund(payment.getGatewayIntentId(), "refund-order-" + orderId);
-        payment.setStatus(PaymentStatus.REFUNDED);
+        String reference = gateway.refund(payment.getGatewayIntentId(), "refund-order-" + orderId);
+        markRefunded(payment, reference);
         return PaymentResponse.from(payments.save(payment));
     }
 
@@ -149,13 +152,15 @@ public class PaymentServiceImpl implements PaymentService {
         if (payment.getStatus() == PaymentStatus.REQUIRES_PAYMENT) {
             gateway.cancel(payment.getGatewayIntentId(), "cancel-payment-" + paymentId);
             payment.setStatus(PaymentStatus.CANCELED);
+            payments.save(payment);
+            outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
+                    new SagaEvents.PaymentCancelled(payment.getOrderId(), payment.getId()));
         } else if (payment.getStatus() == PaymentStatus.SUCCEEDED) {
-            gateway.refund(payment.getGatewayIntentId(), "refund-payment-" + paymentId);
-            payment.setStatus(PaymentStatus.REFUNDED);
-        } else {
-            return;
+            String reference = gateway.refund(payment.getGatewayIntentId(), "refund-payment-" + paymentId);
+            markRefunded(payment, reference);
+            payments.save(payment);
+            publishRefunded(payment);
         }
-        payments.save(payment);
     }
 
     @Override
@@ -170,6 +175,8 @@ public class PaymentServiceImpl implements PaymentService {
         gateway.cancel(payment.getGatewayIntentId(), "cancel-payment-" + paymentId);
         payment.setStatus(PaymentStatus.CANCELED);
         payments.save(payment);
+        outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
+                new SagaEvents.PaymentCancelled(payment.getOrderId(), payment.getId()));
     }
 
     @Override
@@ -192,20 +199,25 @@ public class PaymentServiceImpl implements PaymentService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found"));
             PaymentStatus target = succeeded ? PaymentStatus.SUCCEEDED : PaymentStatus.FAILED;
             if (succeeded && payment.getStatus() == PaymentStatus.FAILED) {
-                gateway.refund(payment.getGatewayIntentId(), "late-success-refund-" + payment.getOrderId());
-                payment.setStatus(PaymentStatus.REFUNDED);
+                markRefunded(payment, gateway.refund(payment.getGatewayIntentId(),
+                        "late-success-refund-" + payment.getOrderId()));
                 payments.save(payment);
+                publishRefunded(payment);
             } else if (succeeded && payment.getStatus() == PaymentStatus.CANCELED) {
-                gateway.refund(payment.getGatewayIntentId(), "late-success-refund-" + payment.getOrderId());
-                payment.setStatus(PaymentStatus.REFUNDED);
+                markRefunded(payment, gateway.refund(payment.getGatewayIntentId(),
+                        "late-success-refund-" + payment.getOrderId()));
                 payments.save(payment);
+                publishRefunded(payment);
             } else if (payment.getStatus() == PaymentStatus.REQUIRES_PAYMENT) {
                 payment.setStatus(target);
+                if (succeeded) payment.setPaidAt(Instant.now());
                 payments.save(payment);
                 if (succeeded) outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
-                        new SagaEvents.PaymentSucceeded(payment.getOrderId(), payment.getId(), payment.getOwnerEmail()));
+                        new SagaEvents.PaymentSucceeded(payment.getOrderId(), payment.getId(), payment.getOwnerEmail(),
+                                payment.getPaymentMethod().name(), payment.getPaidAt()));
                 else outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
-                        new SagaEvents.PaymentFailed(payment.getOrderId(), payment.getId()));
+                        new SagaEvents.PaymentFailed(payment.getOrderId(), payment.getId(),
+                                payment.getPaymentMethod().name()));
             }
         }
     }
@@ -213,7 +225,22 @@ public class PaymentServiceImpl implements PaymentService {
     private void publishIntentCreated(PaymentResponse payment, String idempotencyKey) {
         outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.orderId(),
                 new SagaEvents.PaymentIntentCreated(payment.orderId(), payment.id(), idempotencyKey,
-                        payment.gatewayIntentId(), payment.clientSecret()));
+                        payment.gatewayIntentId(), payment.clientSecret(), payment.paymentMethod(),
+                        payment.provider()));
+    }
+
+    private void markRefunded(Payment payment, String reference) {
+        payment.setStatus(PaymentStatus.REFUNDED);
+        payment.setRefundStatus("REFUNDED");
+        payment.setRefundAmount(payment.getAmount());
+        payment.setRefundReference(reference);
+        payment.setRefundedAt(Instant.now());
+    }
+
+    private void publishRefunded(Payment payment) {
+        outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
+                new SagaEvents.PaymentRefunded(payment.getOrderId(), payment.getId(), payment.getRefundAmount(),
+                        payment.getRefundedAt()));
     }
 
     private String writeResponse(PaymentResponse response) {
