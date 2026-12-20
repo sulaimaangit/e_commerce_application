@@ -28,7 +28,7 @@
       <a routerLink="/cart" (click)="menuOpen.set(false)">Cart</a>
       <a routerLink="/about" (click)="menuOpen.set(false)">About</a>
       @if (auth.isAuthenticated()) {
-        <a routerLink="/user/profile" (click)="menuOpen.set(false)">Account</a>
+        <a routerLink="/user/account" class="account-link" (click)="menuOpen.set(false)" [attr.title]="auth.user()?.email">{{ firstName() }}</a>
         @if (auth.isAdmin()) {
           <a routerLink="/admin" (click)="menuOpen.set(false)">Admin</a>
         }
@@ -84,6 +84,7 @@
     <span>© 2026 RigForge</span>
   </div>
 </footer>
+<app-confirm-dialog />
 @if (toast.message() || toast.reference()) {
   <div class="toast" role="status" aria-live="polite">
     @if (toast.message()) {

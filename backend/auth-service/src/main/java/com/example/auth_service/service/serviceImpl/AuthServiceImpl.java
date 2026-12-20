@@ -186,9 +186,8 @@ private final AuthRepo authRepo;
 
         UserAuth user = authRepo.findById(session.getUserId())
                 .orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
-        if (!user.getEmail().equalsIgnoreCase(claims.subject())) {
-            throw new BadCredentialsException("Invalid refresh token");
-        }
+        // The session row ties this token to the user. The email inside the token is not compared: it goes stale
+        // when the user changes their email, and that must not end their session.
         if (!user.isActive()) {
             // Not revoked here: this transaction holds a lock on the session row, and deactivation already
             // revoked every session when it happened. The refresh is simply refused.

@@ -36,4 +36,25 @@ public interface RefreshTokenSessionRepo extends JpaRepository<RefreshTokenSessi
             @Param("active") RefreshTokenStatus active,
             @Param("revoked") RefreshTokenStatus revoked,
             @Param("revokedAt") Instant revokedAt);
+
+    /** Revokes every active session of a user (sign out everywhere). */
+    @Modifying
+    @Query("update RefreshTokenSession refreshToken "
+            + "set refreshToken.status = :revoked, refreshToken.revokedAt = :revokedAt "
+            + "where refreshToken.userId = :userId and refreshToken.status = :active")
+    int revokeAllActiveForUser(@Param("userId") Long userId,
+            @Param("active") RefreshTokenStatus active,
+            @Param("revoked") RefreshTokenStatus revoked,
+            @Param("revokedAt") Instant revokedAt);
+
+    /** Revokes every active session of a user except one family (the caller's own session). */
+    @Modifying
+    @Query("update RefreshTokenSession refreshToken "
+            + "set refreshToken.status = :revoked, refreshToken.revokedAt = :revokedAt "
+            + "where refreshToken.userId = :userId and refreshToken.status = :active "
+            + "and refreshToken.familyId <> :keepFamily")
+    int revokeActiveForUserExceptFamily(@Param("userId") Long userId, @Param("keepFamily") UUID keepFamily,
+            @Param("active") RefreshTokenStatus active,
+            @Param("revoked") RefreshTokenStatus revoked,
+            @Param("revokedAt") Instant revokedAt);
 }

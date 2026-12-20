@@ -1,14 +1,15 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthState } from '../services/auth-state.service';
 import { ToastService } from '../services/toast.service';
 import { AuthService } from '../../features/auth/auth.service';
 import { Category } from '../models/api.models';
 import { TaxonomyService } from '../services/taxonomy.service';
+import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, ConfirmDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
@@ -20,6 +21,8 @@ export class ShellComponent implements OnInit {
   readonly catalogOpen = signal(false);
   /** Active categories; subcategories are only listed for the ones that have them. */
   readonly categories = signal<Category[]>([]);
+  /** The first name shown in the header; it follows the profile as soon as it is saved. */
+  readonly firstName = computed(() => (this.auth.user()?.name ?? '').trim().split(/\s+/)[0] || 'Account');
   private readonly taxonomy = inject(TaxonomyService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);

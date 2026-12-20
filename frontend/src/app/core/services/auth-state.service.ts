@@ -24,6 +24,10 @@ export class AuthState {
     const user = { ...result, role: this.readRole(result.token) };
     this.userState.set(user);
   }
+  /** Keeps the signed-in user in step with an edited profile, so the header changes without a reload. */
+  updateProfile(changes: { name?: string; email?: string }): void {
+    this.userState.update((user) => (user ? { ...user, ...changes } : user));
+  }
   clear(): void {
     this.userState.set(null);
   }

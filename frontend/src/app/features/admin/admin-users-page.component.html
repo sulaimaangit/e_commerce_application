@@ -1,45 +1,105 @@
 <section class="container page">
   <span class="eyebrow">Accounts</span>
-  <h1>Users</h1>
-  @if (loading()) {
-    <p>Loading users…</p>
-  } @else if (error()) {
-    <p class="error-text" role="alert">{{ error() }}</p>
-    <button class="button button-secondary" type="button" (click)="load(page())">Try again</button>
-  } @else if (!users().length) {
-    <p>No users found.</p>
+  <div class="head">
+    <h1>Users</h1>
+    <span class="count" role="status">
+      @if (result(); as r) { {{ r.totalElements }} {{ r.totalElements === 1 ? 'user' : 'users' }} }
+    </span>
+  </div>
+
+  <div class="surface filters">
+    <label class="wide">
+      <span>Search</span>
+      <input type="search" [formControl]="search" placeholder="Name, email or phone number" />
+    </label>
+    <form class="filter-row" [formGroup]="filters" (change)="applyFilters()">
+      <label>
+        <span>Role</span>
+        <select formControlName="role">
+          <option value="">Any role</option>
+          <option value="ROLE_USER">Customer</option>
+          <option value="ROLE_ADMIN">Administrator</option>
+        </select>
+      </label>
+      <label>
+        <span>Status</span>
+        <select formControlName="status">
+          <option value="">Any status</option>
+          <option value="ACTIVE">Active</option>
+          <option value="DEACTIVATED">Deactivated</option>
+        </select>
+      </label>
+      <label>
+        <span>Sign-in</span>
+        <select formControlName="provider">
+          <option value="">Any method</option>
+          <option value="LOCAL">Email and password</option>
+          <option value="GOOGLE">Google</option>
+        </select>
+      </label>
+      @if (filtered()) {
+        <button class="button button-secondary clear" type="button" (click)="clearAll()">Clear filters</button>
+      }
+    </form>
+  </div>
+
+  @if (error()) {
+    <div class="empty">
+      <p class="error-text" role="alert">{{ error() }}</p>
+      <button class="button button-secondary" type="button" (click)="retry()">Try again</button>
+    </div>
   } @else {
-    <p class="count">Showing page {{ page() + 1 }}</p>
-    @for (user of users(); track user.id) {
-      <article class="surface user-row">
-        <div class="identity">
-          <strong>{{ user.name }}</strong>
-          <span>{{ user.email }}</span>
+    <div class="table-wrap" [attr.aria-busy]="loading()">
+      <table>
+        <caption class="sr-only">Users</caption>
+        <thead>
+          <tr>
+            <th scope="col">User</th>
+            <th scope="col">Phone</th>
+            <th scope="col">Role</th>
+            <th scope="col">Status</th>
+            <th scope="col">Sign-in</th>
+            <th scope="col">Joined (IST)</th>
+            <th scope="col">Last sign-in (IST)</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading() && !rows().length) {
+            @for (n of [1, 2, 3, 4, 5]; track n) { <tr class="skeleton" aria-hidden="true"><td colspan="7"><span></span></td></tr> }
+          } @else {
+            @for (user of rows(); track user.id) {
+              <tr [class.stale]="loading()">
+                <td>
+                  <a [routerLink]="['/admin/users', user.id]" class="name">{{ user.name }}</a>
+                  <small>{{ user.email }}</small>
+                </td>
+                <td>{{ user.phone || '—' }}</td>
+                <td><app-badge [tone]="user.role === 'ROLE_ADMIN' ? 'info' : 'neutral'">{{ user.role === 'ROLE_ADMIN' ? 'Administrator' : 'Customer' }}</app-badge></td>
+                <td><app-badge [tone]="user.status === 'ACTIVE' ? 'success' : 'danger'">{{ user.status === 'ACTIVE' ? 'Active' : 'Deactivated' }}</app-badge></td>
+                <td>{{ user.provider === 'GOOGLE' ? 'Google' : 'Email' }}</td>
+                <td>{{ user.createdAt | date: dateTime : ist }}</td>
+                <td>{{ user.lastLoginAt ? (user.lastLoginAt | date: dateTime : ist) : 'Never' }}</td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+      @if (!loading() && !rows().length) {
+        <div class="empty">
+          <h2>No users found</h2>
+          <p>{{ filtered() ? 'Try removing a filter or searching for something else.' : 'Accounts appear here as people register.' }}</p>
+          @if (filtered()) { <button class="button button-secondary" type="button" (click)="clearAll()">Clear filters</button> }
         </div>
-        <span class="role">{{ user.role }}</span>
-        <time [attr.datetime]="user.createdAt"
-          >Joined {{ user.createdAt | date: 'mediumDate' }}</time
-        >
-      </article>
+      }
+    </div>
+    @if (result(); as r) {
+      @if (r.totalPages > 1) {
+        <nav class="paging" aria-label="User pages">
+          <button class="button button-secondary" type="button" [disabled]="page() === 0" (click)="go(page() - 1)">Previous</button>
+          <span>Page {{ page() + 1 }} of {{ r.totalPages }}</span>
+          <button class="button button-secondary" type="button" [disabled]="page() + 1 >= r.totalPages" (click)="go(page() + 1)">Next</button>
+        </nav>
+      }
     }
-    <nav class="pagination" aria-label="User pages">
-      <button
-        class="button button-secondary"
-        type="button"
-        [disabled]="page() === 0"
-        (click)="load(page() - 1)"
-      >
-        Previous
-      </button>
-      <span>Page {{ page() + 1 }}</span>
-      <button
-        class="button button-secondary"
-        type="button"
-        [disabled]="!hasNextPage()"
-        (click)="load(page() + 1)"
-      >
-        Next
-      </button>
-    </nav>
   }
 </section>
