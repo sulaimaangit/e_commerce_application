@@ -1,9 +1,11 @@
 import { Injectable, inject } from '@angular/core';
+import { catchError, tap, throwError } from 'rxjs';
 import { ApiClient } from '../../core/services/api-client.service';
 import { Order, OrderItemInput, Page } from '../../core/models/api.models';
 @Injectable({ providedIn: 'root' })
 export class OrderService {
   private readonly api = inject(ApiClient);
+  private idempotencyKey: string | null = null;
   list(page = 0) {
     return this.api.get<Page<Order>>('/orders', { page, size: 12 });
   }
@@ -11,10 +13,29 @@ export class OrderService {
     return this.api.get<Order>(`/orders/${id}`);
   }
   create(items: OrderItemInput[]) {
-    return this.api.post<Order>('/orders', { items });
+    const key = (this.idempotencyKey ??= crypto.randomUUID());
+    return this.api.post<Order>('/orders', { items }, { headers: { 'Idempotency-Key': key } }).pipe(
+      tap(() => {
+        this.idempotencyKey = null;
+      }),
+      catchError((error: unknown) => {
+        if (isDefinitiveFailure(error)) this.idempotencyKey = null;
+        return throwError(() => error);
+      }),
+    );
   }
   cancel(id: number) {
     return this.api.post<Order>(`/orders/${id}/cancel`, {});
   }
-  // TODO(phase-2): add client-generated idempotency key when backend supports it.
+}
+
+function isDefinitiveFailure(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('status' in error)) return false;
+  const status = (error as { status?: unknown }).status;
+  return (
+    typeof status === 'number' &&
+    status >= 400 &&
+    status < 500 &&
+    ![408, 409, 425, 429].includes(status)
+  );
 }
