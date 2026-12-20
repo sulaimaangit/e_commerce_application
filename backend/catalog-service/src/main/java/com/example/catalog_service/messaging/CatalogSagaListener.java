@@ -30,6 +30,10 @@ public class CatalogSagaListener {
                 var event = EventPayloads.parse(envelope, SagaEvents.OrderUpdated.class, mapper);
                 catalogService.reserveAndPublish(envelope.eventId(), event.orderId(), event.items());
             }
+            case "OrderCancelled" -> {
+                var event = EventPayloads.parse(envelope, SagaEvents.OrderCancelled.class, mapper);
+                catalogService.releaseReservation(envelope.eventId(), event.orderId());
+            }
             default -> { }
         }
     }

@@ -6,6 +6,7 @@ import {
   InventoryStock,
   OrderStatus,
   ProductCreateRequest,
+  SalesReport,
 } from './admin.models';
 @Injectable({ providedIn: 'root' })
 export class AdminService {
@@ -25,5 +26,8 @@ export class AdminService {
   stock(productId: number) {
     return this.api.get<InventoryStock>(`/inventory/stock/${productId}`);
   }
-  // TODO(phase-2): inventory mutations and sales endpoint are absent.
+  salesReport() {
+    return this.api.get<SalesReport>('/sales');
+  }
+  // TODO(phase-2): inventory mutations are absent.
 }

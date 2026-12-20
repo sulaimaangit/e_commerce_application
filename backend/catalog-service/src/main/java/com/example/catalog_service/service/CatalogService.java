@@ -7,15 +7,21 @@ import com.example.catalog_service.dto.ProductResponse;
 import com.example.catalog_service.dto.StockResponse;
 import com.example.catalog_service.entity.Category;
 import com.example.catalog_service.entity.Inventory;
+import com.example.catalog_service.entity.InventoryReservation;
 import com.example.catalog_service.entity.Product;
+import com.example.catalog_service.entity.ReservationStatus;
 import com.example.catalog_service.repository.CategoryRepository;
 import com.example.catalog_service.repository.InventoryRepository;
+import com.example.catalog_service.repository.InventoryReservationRepository;
 import com.example.catalog_service.repository.ProcessedEventRepository;
 import com.example.catalog_service.repository.ProductRepository;
 import com.example.catalog_service.outbox.OutboxEventWriter;
 import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -32,6 +38,7 @@ public class CatalogService {
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final InventoryRepository inventoryRepository;
+    private final InventoryReservationRepository reservationRepository;
     private final ProcessedEventRepository processedEvents;
     private final OutboxEventWriter outboxEvents;
 
@@ -89,28 +96,13 @@ public class CatalogService {
     }
 
     @Transactional
-    public boolean reserve(List<com.example.ecommerce.events.SagaEvents.LineItem> items) {
-        var inventories = items.stream().map(item -> inventory(item.productId())).toList();
-        for (int i = 0; i < items.size(); i++) {
-            if (inventories.get(i).getAvailableQuantity() < items.get(i).quantity()) return false;
-        }
-        for (int i = 0; i < items.size(); i++) {
-            Inventory inventory = inventories.get(i);
-            int quantity = items.get(i).quantity();
-            inventory.setAvailableQuantity(inventory.getAvailableQuantity() - quantity);
-            inventory.setReservedQuantity(inventory.getReservedQuantity() + quantity);
-        }
-        return true;
-    }
-
-    @Transactional
     public void reserveAndPublish(String eventId, Long orderId, List<SagaEvents.LineItem> items) {
         if (processedEvents.markIfNew(eventId) == 0) return;
 
         boolean reserved;
         String reason = "Insufficient stock";
         try {
-            reserved = reserve(items);
+            reserved = reserve(orderId, items);
         } catch (ResponseStatusException exception) {
             reserved = false;
             reason = exception.getReason() == null ? "Product inventory unavailable" : exception.getReason();
@@ -121,6 +113,81 @@ public class CatalogService {
             outboxEvents.publish(EventTopics.INVENTORY_EVENTS, orderId,
                     new SagaEvents.InventoryReservationFailed(orderId, reason));
         }
+    }
+
+    @Transactional
+    public void releaseReservation(String eventId, Long orderId) {
+        if (processedEvents.markIfNew(eventId) == 0) return;
+
+        for (InventoryReservation reservation : reservationRepository
+                .findAllByOrderIdOrderByProductId(orderId)) {
+            if (reservation.getStatus() != ReservationStatus.RESERVED) continue;
+
+            Inventory inventory = lockedInventory(reservation.getProductId());
+            if (inventory.getReservedQuantity() < reservation.getQuantity()) {
+                throw new IllegalStateException("Reserved inventory is lower than the order reservation");
+            }
+            inventory.setReservedQuantity(inventory.getReservedQuantity() - reservation.getQuantity());
+            inventory.setAvailableQuantity(inventory.getAvailableQuantity() + reservation.getQuantity());
+            reservation.setStatus(ReservationStatus.RELEASED);
+        }
+    }
+
+    private boolean reserve(Long orderId, List<SagaEvents.LineItem> items) {
+        Map<Long, Integer> requested = new TreeMap<>();
+        for (SagaEvents.LineItem item : items) {
+            if (item.quantity() < 1) return false;
+            requested.merge(item.productId(), item.quantity(), Math::addExact);
+        }
+
+        Map<Long, InventoryReservation> reservations = new TreeMap<>();
+        reservationRepository.findAllByOrderIdOrderByProductId(orderId)
+                .forEach(reservation -> reservations.put(reservation.getProductId(), reservation));
+
+        TreeSet<Long> productIds = new TreeSet<>(requested.keySet());
+        productIds.addAll(reservations.keySet());
+        Map<Long, Inventory> inventories = new TreeMap<>();
+        for (Long productId : productIds) {
+            inventories.put(productId, lockedInventory(productId));
+        }
+
+        for (Long productId : productIds) {
+            Inventory inventory = inventories.get(productId);
+            InventoryReservation reservation = reservations.get(productId);
+            int current = reservation != null && reservation.getStatus() == ReservationStatus.RESERVED
+                    ? reservation.getQuantity() : 0;
+            int delta = requested.getOrDefault(productId, 0) - current;
+            if (delta > inventory.getAvailableQuantity()) return false;
+        }
+
+        for (Long productId : productIds) {
+            Inventory inventory = inventories.get(productId);
+            InventoryReservation reservation = reservations.get(productId);
+            int target = requested.getOrDefault(productId, 0);
+            int current = reservation != null && reservation.getStatus() == ReservationStatus.RESERVED
+                    ? reservation.getQuantity() : 0;
+            int delta = target - current;
+            inventory.setAvailableQuantity(inventory.getAvailableQuantity() - delta);
+            inventory.setReservedQuantity(inventory.getReservedQuantity() + delta);
+
+            if (target > 0) {
+                if (reservation == null) {
+                    reservation = new InventoryReservation(orderId, productId, target);
+                }
+                reservation.setQuantity(target);
+                reservation.setStatus(ReservationStatus.RESERVED);
+                reservationRepository.save(reservation);
+            } else if (reservation != null && current > 0) {
+                reservation.setStatus(ReservationStatus.RELEASED);
+            }
+        }
+        return true;
+    }
+
+    private Inventory lockedInventory(Long productId) {
+        return inventoryRepository.findByProductId(productId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Product inventory not found"));
     }
 
     private Inventory inventory(Long productId) {

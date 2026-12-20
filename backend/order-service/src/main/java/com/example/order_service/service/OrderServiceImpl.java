@@ -4,6 +4,7 @@ import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
 import com.example.order_service.dto.OrderCreateRequest;
 import com.example.order_service.dto.OrderItemRequest;
+import com.example.order_service.dto.SalesReportResponse;
 import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderItem;
 import com.example.order_service.entity.OrderStatus;
@@ -44,6 +45,8 @@ import tools.jackson.databind.ObjectMapper;
 public class OrderServiceImpl implements OrderService {
     private static final String MARKET_CURRENCY = "INR";
     private static final String CREATE_ENDPOINT = "/api/orders";
+    private static final List<OrderStatus> SALES_STATUSES = List.of(OrderStatus.CONFIRMED, OrderStatus.PACKED,
+            OrderStatus.SHIPPED, OrderStatus.DELIVERED);
     private final OrderRepository orderRepository;
     private final ProductCatalogClient productCatalogClient;
     private final OutboxEventWriter outboxEvents;
@@ -140,6 +143,15 @@ public class OrderServiceImpl implements OrderService {
     public Page<CustomerOrder> listAll(Pageable pageable) {
         Page<CustomerOrder> page = orderRepository.findAllByOrderByCreatedAtDesc(pageable);
         return fetchPageItems(page, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SalesReportResponse salesReport() {
+        BigDecimal grossRevenue = orderRepository.sumTotalAmountByStatusIn(SALES_STATUSES);
+        return new SalesReportResponse(MARKET_CURRENCY, orderRepository.countByStatusIn(SALES_STATUSES),
+                grossRevenue == null ? BigDecimal.ZERO : grossRevenue,
+                orderRepository.countByStatus(OrderStatus.CANCELLED));
     }
 
     @Override

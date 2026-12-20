@@ -9,6 +9,7 @@ import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
 import com.example.order_service.dto.OrderCreateRequest;
 import com.example.order_service.dto.OrderItemRequest;
+import com.example.order_service.dto.SalesReportResponse;
 import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderStatus;
 import com.example.order_service.repository.OrderRepository;
@@ -52,5 +53,21 @@ class OrderServiceImplTest {
         assertThat(order.getItems().getFirst().getUnitPrice()).isEqualByComparingTo("8.25");
         assertThat(order.getPaymentAttemptKey()).isEqualTo("order-12-attempt-1");
         verify(outboxEvents).publish(any(), any(), any());
+    }
+
+    @Test
+    void salesReportCountsCompletedOrdersAndExcludesCancelledRevenue() {
+        List<OrderStatus> completedStatuses = List.of(OrderStatus.CONFIRMED, OrderStatus.PACKED,
+                OrderStatus.SHIPPED, OrderStatus.DELIVERED);
+        when(orderRepository.countByStatusIn(completedStatuses)).thenReturn(2L);
+        when(orderRepository.sumTotalAmountByStatusIn(completedStatuses)).thenReturn(new BigDecimal("125.50"));
+        when(orderRepository.countByStatus(OrderStatus.CANCELLED)).thenReturn(1L);
+
+        SalesReportResponse report = orderService.salesReport();
+
+        assertThat(report.currency()).isEqualTo("INR");
+        assertThat(report.completedOrderCount()).isEqualTo(2);
+        assertThat(report.grossRevenue()).isEqualByComparingTo("125.50");
+        assertThat(report.cancelledOrderCount()).isEqualTo(1);
     }
 }

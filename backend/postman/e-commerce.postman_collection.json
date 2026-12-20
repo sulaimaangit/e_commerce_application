@@ -238,15 +238,10 @@
     {
       "name": "Sales (admin)",
       "item": [
-        { "name": "Sales report", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "******" }], "url": "{{baseUrl}}/api/sales" } },
         {
-          "name": "Create sale",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Authorization", "value": "******" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"customerId\": 1,\n  \"items\": [\n    { \"productId\": {{productId}}, \"productName\": \"Demo item\", \"quantity\": 1, \"unitPrice\": 12.50 }\n  ]\n}", "options": { "raw": { "language": "json" } } },
-            "url": "{{baseUrl}}/api/sales"
-          }
+          "name": "Sales report",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('admin sales report is in INR', () => {", "  pm.response.to.have.status(200);", "  const report = pm.response.json();", "  pm.expect(report.currency).to.eql('INR');", "  pm.expect(report.completedOrderCount).to.be.a('number');", "  pm.expect(report.grossRevenue).to.be.a('number');", "  pm.expect(report.cancelledOrderCount).to.be.a('number');", "});"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/sales" }
         }
       ]
     },

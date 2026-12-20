@@ -8,3 +8,20 @@
 .page p {
   color: var(--muted);
 }
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.report-grid article {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1.5rem;
+}
+.report-grid strong {
+  font-size: 1.75rem;
+}
+.error {
+  color: #b42318;
+}

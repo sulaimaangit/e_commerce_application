@@ -1,8 +1,26 @@
 <section class="container page">
   <span class="eyebrow">Reports</span>
   <h1>Sales</h1>
-  <p>
-    The backend does not provide a sales reporting endpoint yet. Sales totals will appear here once
-    that API is available.
-  </p>
+  @if (loading()) {
+    <p role="status">Loading sales report...</p>
+  }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+  @if (report(); as sales) {
+    <div class="report-grid">
+      <article class="surface">
+        <span>Completed orders</span>
+        <strong>{{ sales.completedOrderCount }}</strong>
+      </article>
+      <article class="surface">
+        <span>Gross revenue</span>
+        <strong>{{ sales.grossRevenue | currency: sales.currency }}</strong>
+      </article>
+      <article class="surface">
+        <span>Cancelled orders</span>
+        <strong>{{ sales.cancelledOrderCount }}</strong>
+      </article>
+    </div>
+  }
 </section>

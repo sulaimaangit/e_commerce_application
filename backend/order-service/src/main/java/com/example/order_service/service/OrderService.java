@@ -2,6 +2,7 @@ package com.example.order_service.service;
 
 import com.example.order_service.dto.OrderCreateRequest;
 import com.example.order_service.dto.OrderResponse;
+import com.example.order_service.dto.SalesReportResponse;
 import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderStatus;
 import com.example.order_service.idempotency.IdempotencyResponse;
@@ -17,6 +18,7 @@ public interface OrderService {
     CustomerOrder edit(String ownerEmail, Long id, OrderCreateRequest request);
     CustomerOrder cancel(String ownerEmail, Long id);
     Page<CustomerOrder> listAll(Pageable pageable);
+    SalesReportResponse salesReport();
     CustomerOrder updateStatus(Long id, OrderStatus newStatus);
     void inventoryReserved(Long orderId);
     void inventoryReservationFailed(Long orderId, String reason);

@@ -5,6 +5,13 @@ export interface InventoryStock {
   totalQuantity: number;
 }
 
+export interface SalesReport {
+  currency: string;
+  completedOrderCount: number;
+  grossRevenue: number;
+  cancelledOrderCount: number;
+}
+
 export interface ProductCreateRequest {
   name: string;
   description: string;
