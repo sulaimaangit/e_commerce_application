@@ -41,7 +41,7 @@ spring:
             - id: catalog-service-inventory
               uri: lb://catalog-service
               predicates:
-                - Path=/api/inventory,/api/inventory/**
+                - Path=/api/inventory,/api/inventory/**,/api/admin/inventory,/api/admin/inventory/**
             - id: payment-service
               uri: lb://payment-service
               predicates:

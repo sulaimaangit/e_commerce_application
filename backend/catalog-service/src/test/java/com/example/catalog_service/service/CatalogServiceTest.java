@@ -47,6 +47,7 @@ class CatalogServiceTest {
     @Mock InventoryReservationRepository reservationRepository;
     @Mock ProcessedEventRepository processedEvents;
     @Mock OutboxEventWriter outboxEvents;
+    @Mock InventoryLedger ledger;
     @InjectMocks CatalogService catalogService;
 
     @Test

@@ -2,6 +2,7 @@ package com.example.catalog_service.outbox;
 
 import com.example.ecommerce.events.EventEnvelope;
 import com.example.ecommerce.events.EventTopics;
+import com.example.ecommerce.events.SagaEvents;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +29,8 @@ public class OutboxEventWriter {
         } catch (Exception exception) {
             throw new IllegalStateException("Could not serialize outbox event " + eventType, exception);
         }
-        outboxEvents.save(new OutboxEvent(aggregateType(topic), aggregateId.toString(), topic,
+        outboxEvents.save(new OutboxEvent(event instanceof SagaEvents.InventoryAdjusted ? "Product" : aggregateType(topic),
+                aggregateId.toString(), topic,
                 eventType, payload, now));
     }
 

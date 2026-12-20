@@ -7,6 +7,7 @@ import com.example.catalog_service.entity.Brand;
 import com.example.catalog_service.entity.Category;
 import com.example.catalog_service.entity.Inventory;
 import com.example.catalog_service.entity.InventoryReservation;
+import com.example.catalog_service.entity.MovementType;
 import com.example.catalog_service.entity.Product;
 import com.example.catalog_service.entity.ReservationStatus;
 import com.example.catalog_service.entity.Subcategory;
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -44,13 +46,19 @@ public class CatalogService {
     private final InventoryReservationRepository reservationRepository;
     private final ProcessedEventRepository processedEvents;
     private final OutboxEventWriter outboxEvents;
+    private final InventoryLedger ledger;
 
     @Transactional
     public ProductResponse createProduct(ProductRequest request) {
         Product product = new Product();
         apply(product, request, null);
+        product.setSku("NEW-" + UUID.randomUUID());
         Product saved = productRepository.saveAndFlush(product);
-        inventoryRepository.save(new Inventory(saved.getId(), request.stockQuantity()));
+        saved.setSku("RF-%06d".formatted(saved.getId()));
+        Inventory inventory = new Inventory(saved.getId(), request.stockQuantity());
+        inventoryRepository.save(inventory);
+        ledger.record(inventory, MovementType.INITIAL, request.stockQuantity(), 0, "Product created", null,
+                InventoryLedger.currentActor(), null);
         return ProductResponse.from(saved, request.stockQuantity());
     }
 
@@ -68,7 +76,12 @@ public class CatalogService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
         apply(product, request, product);
         Inventory inventory = lockedInventory(id);
+        int change = request.stockQuantity() - inventory.getAvailableQuantity();
         inventory.setAvailableQuantity(request.stockQuantity());
+        if (change != 0) {
+            ledger.record(inventory, MovementType.ADJUSTMENT, change, 0, "Product edited", null,
+                    InventoryLedger.currentActor(), null);
+        }
         return ProductResponse.from(productRepository.save(product), inventory.getAvailableQuantity());
     }
 
@@ -119,6 +132,35 @@ public class CatalogService {
 
         for (InventoryReservation reservation : reservationRepository
                 .findAllByOrderIdOrderByProductId(orderId)) {
+            if (reservation.getStatus() == ReservationStatus.RELEASED) continue;
+
+            Inventory inventory = lockedInventory(reservation.getProductId());
+            if (reservation.getStatus() == ReservationStatus.COMMITTED) {
+                // The order had already been sold: cancelling puts the units back on the shelf.
+                inventory.setAvailableQuantity(inventory.getAvailableQuantity() + reservation.getQuantity());
+                reservation.setStatus(ReservationStatus.RELEASED);
+                ledger.record(inventory, MovementType.RELEASE, reservation.getQuantity(), 0,
+                        "Order cancelled after sale", null, InventoryLedger.SYSTEM, orderId);
+                continue;
+            }
+            if (inventory.getReservedQuantity() < reservation.getQuantity()) {
+                throw new IllegalStateException("Reserved inventory is lower than the order reservation");
+            }
+            inventory.setReservedQuantity(inventory.getReservedQuantity() - reservation.getQuantity());
+            inventory.setAvailableQuantity(inventory.getAvailableQuantity() + reservation.getQuantity());
+            reservation.setStatus(ReservationStatus.RELEASED);
+            ledger.record(inventory, MovementType.RELEASE, 0, -reservation.getQuantity(), "Order cancelled", null,
+                    InventoryLedger.SYSTEM, orderId);
+        }
+    }
+
+    /** A confirmed (paid) order turns its reserved units into a sale, which removes them from on-hand. */
+    @Transactional
+    public void commitReservation(String eventId, Long orderId) {
+        if (processedEvents.markIfNew(eventId) == 0) return;
+
+        for (InventoryReservation reservation : reservationRepository
+                .findAllByOrderIdOrderByProductId(orderId)) {
             if (reservation.getStatus() != ReservationStatus.RESERVED) continue;
 
             Inventory inventory = lockedInventory(reservation.getProductId());
@@ -126,8 +168,9 @@ public class CatalogService {
                 throw new IllegalStateException("Reserved inventory is lower than the order reservation");
             }
             inventory.setReservedQuantity(inventory.getReservedQuantity() - reservation.getQuantity());
-            inventory.setAvailableQuantity(inventory.getAvailableQuantity() + reservation.getQuantity());
-            reservation.setStatus(ReservationStatus.RELEASED);
+            reservation.setStatus(ReservationStatus.COMMITTED);
+            ledger.record(inventory, MovementType.SALE, -reservation.getQuantity(), -reservation.getQuantity(),
+                    "Order confirmed", null, InventoryLedger.SYSTEM, orderId);
         }
     }
 
@@ -147,6 +190,16 @@ public class CatalogService {
         Map<Long, Inventory> inventories = new TreeMap<>();
         for (Long productId : productIds) {
             inventories.put(productId, lockedInventory(productId));
+        }
+
+        // Re-reserving an order that had been sold (an edited, confirmed order): the earlier sale is undone first.
+        for (InventoryReservation reservation : reservations.values()) {
+            if (reservation.getStatus() != ReservationStatus.COMMITTED) continue;
+            Inventory inventory = inventories.get(reservation.getProductId());
+            inventory.setAvailableQuantity(inventory.getAvailableQuantity() + reservation.getQuantity());
+            reservation.setStatus(ReservationStatus.RELEASED);
+            ledger.record(inventory, MovementType.RELEASE, reservation.getQuantity(), 0, "Order edited after sale",
+                    null, InventoryLedger.SYSTEM, orderId);
         }
 
         Set<Long> deletedProducts = new HashSet<>();
@@ -174,6 +227,10 @@ public class CatalogService {
             int delta = target - current;
             inventory.setAvailableQuantity(inventory.getAvailableQuantity() - delta);
             inventory.setReservedQuantity(inventory.getReservedQuantity() + delta);
+            if (delta != 0) {
+                ledger.record(inventory, delta > 0 ? MovementType.RESERVATION : MovementType.RELEASE, 0, delta,
+                        delta > 0 ? "Order placed" : "Order edited", null, InventoryLedger.SYSTEM, orderId);
+            }
 
             if (target > 0) {
                 if (reservation == null) {

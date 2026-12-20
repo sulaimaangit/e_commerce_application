@@ -110,11 +110,50 @@ class CatalogMigrationTest {
             int ram = count(s, "SELECT id FROM categories WHERE name = 'RAM'");
             int brand = count(s, "SELECT id FROM brands WHERE name = 'Intel'");
             try {
-                s.execute("INSERT INTO products (name, price, brand_id, category_id, subcategory_id) VALUES ('Bad', 1, "
+                s.execute("INSERT INTO products (name, price, sku, brand_id, category_id, subcategory_id) VALUES ('Bad', 1, 'X-1', "
                         + brand + ", " + ram + ", " + cpuIntel + ")");
                 throw new AssertionError("composite foreign key should have rejected the row");
             } catch (SQLException expected) {
                 assertThat(expected.getMessage()).contains("fk_products_subcategory_in_category");
+            }
+        }
+    }
+
+    @Test
+    void inventoryManagementBackfillsSkuHistoryAndDefaultsWithoutTouchingStock() throws Exception {
+        try (Connection connection = postgres.createConnection(""); Statement s = connection.createStatement()) {
+            s.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
+            flyway("8").migrate();
+            s.execute("INSERT INTO products (name, price, brand_id, category_id) VALUES "
+                    + "('Held stock', 100, (SELECT id FROM brands WHERE name = 'Corsair'), "
+                    + "(SELECT id FROM categories WHERE name = 'RAM')), "
+                    + "('Empty', 50, (SELECT id FROM brands WHERE name = 'Corsair'), "
+                    + "(SELECT id FROM categories WHERE name = 'RAM'))");
+            s.execute("INSERT INTO inventory (product_id, available_quantity, reserved_quantity) "
+                    + "SELECT id, CASE WHEN name = 'Empty' THEN 0 ELSE 7 END, CASE WHEN name = 'Empty' THEN 0 ELSE 3 END "
+                    + "FROM products");
+
+            flyway("latest").migrate();
+
+            assertThat(count(s, "SELECT count(*) FROM products WHERE sku = 'RF-' || lpad(id::text, 6, '0')")).isEqualTo(2);
+            assertThat(count(s, "SELECT available_quantity FROM inventory i JOIN products p ON p.id = i.product_id "
+                    + "WHERE p.name = 'Held stock'")).isEqualTo(7);
+            assertThat(count(s, "SELECT count(*) FROM inventory WHERE low_stock_threshold = 5 AND version = 0")).isEqualTo(2);
+            // history starts from what each product held: on hand = available + reserved
+            assertThat(count(s, "SELECT m.on_hand_after FROM inventory_movement m JOIN products p ON p.id = m.product_id "
+                    + "WHERE p.name = 'Held stock' AND m.type = 'INITIAL' AND m.reserved_after = 3 AND m.actor = 'system'"))
+                    .isEqualTo(10);
+            assertThat(count(s, "SELECT count(*) FROM inventory_movement")).isEqualTo(2);
+            // a sold reservation is now a legal state, and SKUs stay unique case-insensitively
+            s.execute("INSERT INTO inventory_reservations (order_id, product_id, quantity, status) "
+                    + "SELECT 1, product_id, 1, 'COMMITTED' FROM inventory LIMIT 1");
+            try {
+                s.execute("UPDATE products SET sku = lower(sku) WHERE name = 'Empty'");
+                s.execute("UPDATE products SET sku = upper((SELECT sku FROM products WHERE name = 'Empty')) "
+                        + "WHERE name = 'Held stock'");
+                throw new AssertionError("duplicate SKU should have been rejected");
+            } catch (SQLException expected) {
+                assertThat(expected.getMessage()).contains("uq_products_sku_ci");
             }
         }
     }
