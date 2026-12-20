@@ -1,4 +1,4 @@
-﻿# Java / Gradle (applies to every service)
+# Java / Gradle (applies to every service)
 **/.gradle/
 **/build/
 **/target/
