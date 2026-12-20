@@ -42,6 +42,12 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Invalid request parameters", request, fields);
     }
 
+    @ExceptionHandler(ApiException.class)
+    ResponseEntity<ApiErrorResponse> api(ApiException exception, HttpServletRequest request) {
+        return response(exception.status(), exception.code(), exception.getMessage(), request,
+                exception.fieldErrors());
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<ApiErrorResponse> status(ResponseStatusException exception, HttpServletRequest request) {
         HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());

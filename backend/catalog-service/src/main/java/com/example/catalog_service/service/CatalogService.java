@@ -1,20 +1,23 @@
 package com.example.catalog_service.service;
 
-import com.example.catalog_service.dto.CategoryRequest;
-import com.example.catalog_service.dto.CategoryResponse;
 import com.example.catalog_service.dto.ProductRequest;
 import com.example.catalog_service.dto.ProductResponse;
 import com.example.catalog_service.dto.StockResponse;
+import com.example.catalog_service.entity.Brand;
 import com.example.catalog_service.entity.Category;
 import com.example.catalog_service.entity.Inventory;
 import com.example.catalog_service.entity.InventoryReservation;
 import com.example.catalog_service.entity.Product;
 import com.example.catalog_service.entity.ReservationStatus;
+import com.example.catalog_service.entity.Subcategory;
+import com.example.catalog_service.exception.ApiException;
+import com.example.catalog_service.repository.BrandRepository;
 import com.example.catalog_service.repository.CategoryRepository;
 import com.example.catalog_service.repository.InventoryRepository;
 import com.example.catalog_service.repository.InventoryReservationRepository;
 import com.example.catalog_service.repository.ProcessedEventRepository;
 import com.example.catalog_service.repository.ProductRepository;
+import com.example.catalog_service.repository.SubcategoryRepository;
 import com.example.catalog_service.outbox.OutboxEventWriter;
 import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
@@ -25,10 +28,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +37,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class CatalogService {
     private final CategoryRepository categoryRepository;
+    private final BrandRepository brandRepository;
+    private final SubcategoryRepository subcategoryRepository;
     private final ProductRepository productRepository;
     private final InventoryRepository inventoryRepository;
     private final InventoryReservationRepository reservationRepository;
@@ -45,26 +46,9 @@ public class CatalogService {
     private final OutboxEventWriter outboxEvents;
 
     @Transactional
-    public CategoryResponse createCategory(CategoryRequest request) {
-        categoryRepository.findByNameIgnoreCase(request.name()).ifPresent(existing -> {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Category already exists");
-        });
-        Category category = new Category();
-        category.setName(request.name().trim());
-        category.setDescription(request.description());
-        return CategoryResponse.from(categoryRepository.save(category));
-    }
-
-    @Transactional
     public ProductResponse createProduct(ProductRequest request) {
         Product product = new Product();
-        product.setName(request.name().trim());
-        product.setDescription(request.description());
-        product.setPrice(request.price());
-        product.setBrand(request.brand().trim());
-        product.setCategory(request.category().trim());
-        product.setSubCategory(request.subCategory());
-        product.setImageUrl(request.imageUrl());
+        apply(product, request, null);
         Product saved = productRepository.saveAndFlush(product);
         inventoryRepository.save(new Inventory(saved.getId(), request.stockQuantity()));
         return ProductResponse.from(saved, request.stockQuantity());
@@ -82,13 +66,7 @@ public class CatalogService {
     public ProductResponse updateProduct(Long id, ProductRequest request) {
         Product product = productRepository.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
-        product.setName(request.name().trim());
-        product.setDescription(request.description());
-        product.setPrice(request.price());
-        product.setBrand(request.brand().trim());
-        product.setCategory(request.category().trim());
-        product.setSubCategory(request.subCategory());
-        product.setImageUrl(request.imageUrl());
+        apply(product, request, product);
         Inventory inventory = lockedInventory(id);
         inventory.setAvailableQuantity(request.stockQuantity());
         return ProductResponse.from(productRepository.save(product), inventory.getAvailableQuantity());
@@ -104,17 +82,6 @@ public class CatalogService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
         product.setDeleted(true);
         productRepository.save(product);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<ProductResponse> search(String search, int page, int size, String sortBy, String direction) {
-        if (size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "size must be between 1 and 100");
-        List<String> allowedSorts = List.of("id", "name", "price", "brand", "category");
-        String safeSort = allowedSorts.contains(sortBy) ? sortBy : "id";
-        Sort.Direction safeDirection = "desc".equalsIgnoreCase(direction) ? Sort.Direction.DESC : Sort.Direction.ASC;
-        Pageable pageable = PageRequest.of(Math.max(page, 0), size, Sort.by(safeDirection, safeSort));
-        return productRepository.search(search, pageable)
-                .map(product -> ProductResponse.from(product, inventory(product.getId()).getAvailableQuantity()));
     }
 
     @Transactional(readOnly = true)
@@ -220,6 +187,45 @@ public class CatalogService {
             }
         }
         return true;
+    }
+
+    /**
+     * Copies the request onto the product, resolving brand/category/subcategory. A reference that is already on
+     * the product may stay even if it has since been deactivated; picking a different one requires it to be active.
+     */
+    private void apply(Product product, ProductRequest request, Product current) {
+        Brand brand = brandRepository.findById(request.brandId())
+                .orElseThrow(() -> ApiException.invalid("Brand not found", "brandId", "Select an existing brand"));
+        if (!brand.isActive() && (current == null || !current.getBrand().getId().equals(brand.getId()))) {
+            throw ApiException.invalid("Brand is inactive", "brandId", "This brand is inactive");
+        }
+        Category category = categoryRepository.findById(request.categoryId()).orElseThrow(
+                () -> ApiException.invalid("Category not found", "categoryId", "Select an existing category"));
+        if (!category.isActive()
+                && (current == null || !current.getCategory().getId().equals(category.getId()))) {
+            throw ApiException.invalid("Category is inactive", "categoryId", "This category is inactive");
+        }
+        Subcategory subcategory = null;
+        if (request.subcategoryId() != null) {
+            subcategory = subcategoryRepository.findById(request.subcategoryId()).orElseThrow(() ->
+                    ApiException.invalid("Subcategory not found", "subcategoryId", "Select an existing subcategory"));
+            if (!subcategory.getCategory().getId().equals(category.getId())) {
+                throw ApiException.invalid("Subcategory does not belong to the selected category", "subcategoryId",
+                        "Subcategory does not belong to the selected category");
+            }
+            boolean unchanged = current != null && current.getSubcategory() != null
+                    && current.getSubcategory().getId().equals(subcategory.getId());
+            if (!subcategory.isActive() && !unchanged) {
+                throw ApiException.invalid("Subcategory is inactive", "subcategoryId", "This subcategory is inactive");
+            }
+        }
+        product.setName(request.name().trim());
+        product.setDescription(request.description());
+        product.setPrice(request.price());
+        product.setBrand(brand);
+        product.setCategory(category);
+        product.setSubcategory(subcategory);
+        product.setImageUrl(request.imageUrl());
     }
 
     private Inventory lockedInventory(Long productId) {
