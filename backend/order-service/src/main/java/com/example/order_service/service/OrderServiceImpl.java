@@ -2,11 +2,13 @@ package com.example.order_service.service;
 
 import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
+import com.example.order_service.dto.ShippingAddressRequest;
 import com.example.order_service.dto.OrderCreateRequest;
 import com.example.order_service.dto.OrderItemRequest;
 import com.example.order_service.dto.SalesReportResponse;
 import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderItem;
+import com.example.order_service.entity.PaymentMethod;
 import com.example.order_service.entity.OrderStatus;
 import com.example.order_service.idempotency.IdempotencyClaim;
 import com.example.order_service.idempotency.IdempotencyCoordinator;
@@ -44,6 +46,7 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 public class OrderServiceImpl implements OrderService {
     private static final String MARKET_CURRENCY = "INR";
+    private static final String SYSTEM = "system";
     private static final String CREATE_ENDPOINT = "/api/orders";
     private static final List<OrderStatus> SALES_STATUSES = List.of(OrderStatus.CONFIRMED, OrderStatus.PACKED,
             OrderStatus.SHIPPED, OrderStatus.DELIVERED);
@@ -57,10 +60,19 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public CustomerOrder create(String ownerEmail, OrderCreateRequest request) {
+        return create(ownerEmail, null, request);
+    }
+
+    @Override
+    public CustomerOrder create(String ownerEmail, String customerName, OrderCreateRequest request) {
         PreparedOrder prepared = prepare(request);
         CustomerOrder order = new CustomerOrder();
         order.setOwnerEmail(ownerEmail);
+        order.setCustomerName(customerName == null || customerName.isBlank() ? null : customerName.trim());
         order.setStatus(OrderStatus.PENDING);
+        order.recordStatus(null, OrderStatus.PENDING, ownerEmail, "Order placed");
+        order.setPaymentMethod(PaymentMethod.fromRequest(request.paymentMethod()));
+        applyShipping(order, request.shippingAddress());
         applyItems(order, prepared);
         CustomerOrder saved = orderRepository.saveAndFlush(order);
         saved.setPaymentAttemptKey("order-" + saved.getId() + "-attempt-1");
@@ -73,6 +85,12 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public IdempotencyResponse<OrderResponse> createIdempotent(String ownerEmail, OrderCreateRequest request,
             UUID key) {
+        return createIdempotent(ownerEmail, null, request, key);
+    }
+
+    @Override
+    public IdempotencyResponse<OrderResponse> createIdempotent(String ownerEmail, String customerName,
+            OrderCreateRequest request, UUID key) {
         String userId = ownerEmail.toLowerCase(Locale.ROOT);
         IdempotencyClaim claim = idempotencyCoordinator.claim(key, userId, CREATE_ENDPOINT, request);
         if (claim.completed()) {
@@ -82,7 +100,7 @@ public class OrderServiceImpl implements OrderService {
         OrderResponse response;
         String responseBody;
         try {
-            response = OrderResponse.from(create(ownerEmail, request));
+            response = OrderResponse.from(create(ownerEmail, customerName, request));
             responseBody = writeResponse(response);
         } catch (RuntimeException exception) {
             idempotencyCoordinator.release(key, userId, CREATE_ENDPOINT);
@@ -115,10 +133,18 @@ public class OrderServiceImpl implements OrderService {
         order.getItems().clear();
         applyItems(order, prepared);
         order.setTotalAmount(prepared.total());
-        order.setStatus(OrderStatus.PENDING);
+        changeStatus(order, OrderStatus.PENDING, ownerEmail, "Order edited by customer");
+        if (request.paymentMethod() != null) order.setPaymentMethod(PaymentMethod.fromRequest(request.paymentMethod()));
+        if (request.shippingAddress() != null) applyShipping(order, request.shippingAddress());
         order.setPaymentIntentId(null);
         order.setPaymentClientSecret(null);
         order.setPaymentRecordId(null);
+        order.setPaymentStatus(null);
+        order.setPaymentProvider(null);
+        order.setPaidAt(null);
+        order.setRefundStatus("NONE");
+        order.setRefundAmount(null);
+        order.setRefundedAt(null);
         order.setPaymentAttemptKey("order-" + id + "-edit-" + UUID.randomUUID());
         CustomerOrder saved = orderRepository.saveAndFlush(order);
         outboxEvents.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderUpdated(id, ownerEmail,
@@ -131,7 +157,20 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder order = getMine(ownerEmail, id);
         requireEditable(order);
         Long paymentId = order.getPaymentRecordId();
-        order.setStatus(OrderStatus.CANCELLED);
+        changeStatus(order, OrderStatus.CANCELLED, ownerEmail, "Cancelled by customer");
+        CustomerOrder saved = orderRepository.save(order);
+        outboxEvents.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, paymentId));
+        publishStatusChanged(saved);
+        return saved;
+    }
+
+    @Override
+    public CustomerOrder adminCancel(Long id, String actor) {
+        CustomerOrder order = orderRepository.findWithItemsById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        requireEditable(order);
+        Long paymentId = order.getPaymentRecordId();
+        changeStatus(order, OrderStatus.CANCELLED, actor, "Cancelled by admin");
         CustomerOrder saved = orderRepository.save(order);
         outboxEvents.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, paymentId));
         publishStatusChanged(saved);
@@ -156,13 +195,18 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public CustomerOrder updateStatus(Long id, OrderStatus newStatus) {
+        return updateStatus(id, newStatus, "admin");
+    }
+
+    @Override
+    public CustomerOrder updateStatus(Long id, OrderStatus newStatus, String actor) {
         CustomerOrder order = orderRepository.findWithItemsById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (!isNext(order.getStatus(), newStatus)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Invalid order status transition: " + order.getStatus() + " to " + newStatus);
         }
-        order.setStatus(newStatus);
+        changeStatus(order, newStatus, actor, null);
         CustomerOrder saved = orderRepository.save(order);
         publishStatusChanged(saved);
         return saved;
@@ -174,7 +218,8 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() == OrderStatus.PENDING && order.getPaymentIntentId() == null) {
             outboxEvents.publish(EventTopics.PAYMENT_EVENTS, id, new SagaEvents.PaymentIntentRequested(id,
-                    order.getOwnerEmail(), order.getTotalAmount(), MARKET_CURRENCY, order.getPaymentAttemptKey()));
+                    order.getOwnerEmail(), order.getTotalAmount(), MARKET_CURRENCY, order.getPaymentAttemptKey(),
+                    order.getPaymentMethod().name()));
         }
     }
 
@@ -183,7 +228,7 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() == OrderStatus.PENDING) {
-            order.setStatus(OrderStatus.CANCELLED);
+            changeStatus(order, OrderStatus.CANCELLED, SYSTEM, "Inventory reservation failed");
             CustomerOrder saved = orderRepository.save(order);
             publishStatusChanged(saved);
         }
@@ -192,6 +237,12 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public void paymentIntentCreated(Long id, Long paymentId, String idempotencyKey,
             String gatewayIntentId, String clientSecret) {
+        paymentIntentCreated(id, paymentId, idempotencyKey, gatewayIntentId, clientSecret, null, null);
+    }
+
+    @Override
+    public void paymentIntentCreated(Long id, Long paymentId, String idempotencyKey,
+            String gatewayIntentId, String clientSecret, String paymentMethod, String provider) {
         CustomerOrder order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() != OrderStatus.PENDING || !idempotencyKey.equals(order.getPaymentAttemptKey())) {
@@ -202,6 +253,9 @@ public class OrderServiceImpl implements OrderService {
         order.setPaymentRecordId(paymentId);
         order.setPaymentIntentId(gatewayIntentId);
         order.setPaymentClientSecret(clientSecret);
+        order.setPaymentStatus("REQUIRES_PAYMENT");
+        if (paymentMethod != null) order.setPaymentMethod(PaymentMethod.fromRequest(paymentMethod));
+        if (provider != null) order.setPaymentProvider(provider);
         orderRepository.save(order);
     }
 
@@ -210,7 +264,8 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() == OrderStatus.PENDING) {
-            order.setStatus(OrderStatus.CANCELLED);
+            order.setPaymentStatus("FAILED");
+            changeStatus(order, OrderStatus.CANCELLED, SYSTEM, "Payment intent could not be created");
             CustomerOrder saved = orderRepository.save(order);
             outboxEvents.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, null));
             publishStatusChanged(saved);
@@ -219,6 +274,11 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public void paymentSucceeded(Long id, Long paymentId) {
+        paymentSucceeded(id, paymentId, null, null);
+    }
+
+    @Override
+    public void paymentSucceeded(Long id, Long paymentId, String paymentMethod, java.time.Instant paidAt) {
         CustomerOrder order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() == OrderStatus.CANCELLED) {
@@ -228,7 +288,10 @@ public class OrderServiceImpl implements OrderService {
         }
         if (order.getStatus() == OrderStatus.CONFIRMED && java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
         if (order.getStatus() != OrderStatus.PENDING || !java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
-        order.setStatus(OrderStatus.CONFIRMED);
+        order.setPaymentStatus("SUCCEEDED");
+        order.setPaidAt(paidAt != null ? paidAt : java.time.Instant.now());
+        if (paymentMethod != null) order.setPaymentMethod(PaymentMethod.fromRequest(paymentMethod));
+        changeStatus(order, OrderStatus.CONFIRMED, SYSTEM, "Payment received");
         CustomerOrder saved = orderRepository.save(order);
         cartService.clear(order.getOwnerEmail());
         publishStatusChanged(saved);
@@ -239,9 +302,54 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() != OrderStatus.PENDING || !java.util.Objects.equals(order.getPaymentRecordId(), paymentId)) return;
-        order.setStatus(OrderStatus.CANCELLED);
+        order.setPaymentStatus("FAILED");
+        changeStatus(order, OrderStatus.CANCELLED, SYSTEM, "Payment failed");
         CustomerOrder saved = orderRepository.save(order);
         publishStatusChanged(saved);
+    }
+
+    @Override
+    public void paymentCancelled(Long id, Long paymentId) {
+        orderRepository.findById(id).filter(order -> java.util.Objects.equals(order.getPaymentRecordId(), paymentId))
+                .ifPresent(order -> {
+                    if (order.getPaymentStatus() == null || "REQUIRES_PAYMENT".equals(order.getPaymentStatus())) {
+                        order.setPaymentStatus("CANCELED");
+                        orderRepository.save(order);
+                    }
+                });
+    }
+
+    @Override
+    public void paymentRefunded(Long id, Long paymentId, BigDecimal amount, java.time.Instant refundedAt) {
+        // Events for an older payment (e.g. before the customer edited the order) must not touch the current one.
+        orderRepository.findById(id).filter(order -> java.util.Objects.equals(order.getPaymentRecordId(), paymentId))
+                .ifPresent(order -> {
+                    order.setPaymentStatus("REFUNDED");
+                    order.setRefundStatus("REFUNDED");
+                    order.setRefundAmount(amount != null ? amount : order.getTotalAmount());
+                    order.setRefundedAt(refundedAt != null ? refundedAt : java.time.Instant.now());
+                    orderRepository.save(order);
+                });
+    }
+
+    /** Sets the status and records the transition on the order's timeline. */
+    private void changeStatus(CustomerOrder order, OrderStatus next, String actor, String note) {
+        OrderStatus previous = order.getStatus();
+        if (previous == next) return;
+        order.setStatus(next);
+        order.recordStatus(previous, next, actor, note);
+    }
+
+    private void applyShipping(CustomerOrder order, ShippingAddressRequest address) {
+        if (address == null) return;
+        order.setShipName(address.recipientName().trim());
+        order.setShipPhone(address.phone().trim());
+        order.setShipLine1(address.line1().trim());
+        order.setShipLine2(address.line2() == null || address.line2().isBlank() ? null : address.line2().trim());
+        order.setShipCity(address.city().trim());
+        order.setShipState(address.state().trim());
+        order.setShipPostalCode(address.postalCode().trim());
+        order.setShipCountry(address.country() == null ? "IN" : address.country().toUpperCase(Locale.ROOT));
     }
 
     private void publishStatusChanged(CustomerOrder order) {
@@ -310,6 +418,7 @@ public class OrderServiceImpl implements OrderService {
             order.addItem(item);
         }
         order.setTotalAmount(prepared.total());
+        order.setSubtotalAmount(prepared.total());
     }
 
     private void requireEditable(CustomerOrder order) {

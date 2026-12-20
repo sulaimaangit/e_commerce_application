@@ -10,10 +10,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface OrderRepository extends JpaRepository<CustomerOrder, Long> {
+public interface OrderRepository extends JpaRepository<CustomerOrder, Long>, JpaSpecificationExecutor<CustomerOrder> {
     Page<CustomerOrder> findAllByOwnerEmailOrderByCreatedAtDesc(String ownerEmail, Pageable pageable);
 
     @EntityGraph(attributePaths = "items")
@@ -26,6 +27,10 @@ public interface OrderRepository extends JpaRepository<CustomerOrder, Long> {
 
     @EntityGraph(attributePaths = "items")
     List<CustomerOrder> findAllWithItemsByIdIn(Collection<Long> ids);
+
+    /** Total units per order for a page of orders: {@code [orderId, units]} rows. */
+    @Query("SELECT i.order.id, SUM(i.quantity) FROM OrderItem i WHERE i.order.id IN :ids GROUP BY i.order.id")
+    List<Object[]> unitCounts(@Param("ids") Collection<Long> ids);
 
     long countByStatusIn(Collection<OrderStatus> statuses);
 

@@ -47,7 +47,8 @@ public class OrderSagaListener {
             case "PaymentIntentCreated" -> {
                 var event = EventPayloads.parse(envelope, SagaEvents.PaymentIntentCreated.class, mapper);
                 processOnce(envelope, () -> orderService.paymentIntentCreated(event.orderId(), event.paymentId(),
-                        event.idempotencyKey(), event.gatewayIntentId(), event.clientSecret()));
+                        event.idempotencyKey(), event.gatewayIntentId(), event.clientSecret(), event.paymentMethod(),
+                        event.provider()));
             }
             case "PaymentIntentFailed" -> {
                 var event = EventPayloads.parse(envelope, SagaEvents.PaymentIntentFailed.class, mapper);
@@ -55,11 +56,21 @@ public class OrderSagaListener {
             }
             case "PaymentSucceeded" -> {
                 var event = EventPayloads.parse(envelope, SagaEvents.PaymentSucceeded.class, mapper);
-                processOnce(envelope, () -> orderService.paymentSucceeded(event.orderId(), event.paymentId()));
+                processOnce(envelope, () -> orderService.paymentSucceeded(event.orderId(), event.paymentId(),
+                        event.paymentMethod(), event.paidAt()));
             }
             case "PaymentFailed" -> {
                 var event = EventPayloads.parse(envelope, SagaEvents.PaymentFailed.class, mapper);
                 processOnce(envelope, () -> orderService.paymentFailed(event.orderId(), event.paymentId()));
+            }
+            case "PaymentCancelled" -> {
+                var event = EventPayloads.parse(envelope, SagaEvents.PaymentCancelled.class, mapper);
+                processOnce(envelope, () -> orderService.paymentCancelled(event.orderId(), event.paymentId()));
+            }
+            case "PaymentRefunded" -> {
+                var event = EventPayloads.parse(envelope, SagaEvents.PaymentRefunded.class, mapper);
+                processOnce(envelope, () -> orderService.paymentRefunded(event.orderId(), event.paymentId(),
+                        event.amount(), event.refundedAt()));
             }
             default -> { }
         }
