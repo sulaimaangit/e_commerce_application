@@ -69,6 +69,113 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.8rem;
 }
+.layout {
+  display: grid;
+  gap: 1.2rem;
+}
+.results {
+  min-width: 0;
+}
+.filter-toggle {
+  font-size: 0.85rem;
+  padding: 0.4rem 0.9rem;
+}
+.filters {
+  display: none;
+  gap: 1.1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  align-content: start;
+}
+.filters.open {
+  display: grid;
+}
+.filters fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.filters legend {
+  font-weight: 800;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+  padding: 0;
+}
+.options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+.options.nested {
+  margin: 0.2rem 0 0.4rem 0.9rem;
+}
+.options button {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  cursor: pointer;
+  color: var(--ink);
+}
+.options button:hover {
+  background: var(--paper);
+}
+.options button.active {
+  background: var(--paper);
+  color: var(--brand);
+  font-weight: 800;
+}
+.options small {
+  color: var(--muted);
+}
+.options.checks {
+  max-height: 16rem;
+  overflow-y: auto;
+}
+.options.checks label,
+.stock {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.25rem 0.1rem;
+  cursor: pointer;
+}
+.clear {
+  justify-self: start;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--brand);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.price {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.4rem;
+  align-items: center;
+}
+.price input {
+  width: 100%;
+  min-height: 2.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0 0.5rem;
+}
+.price .button {
+  grid-column: 1 / -1;
+  min-height: 2.4rem;
+}
 .skeleton {
   height: 17rem;
   border-radius: var(--radius);
@@ -117,8 +224,21 @@
     padding-block: 2.5rem;
   }
   .grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
+  }
+  .layout {
+    grid-template-columns: 15.5rem minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .filters {
+    display: grid;
+    position: sticky;
+    top: 5.5rem;
+  }
+  .filter-toggle {
+    display: none;
   }
   .skeleton {
     height: 22rem;

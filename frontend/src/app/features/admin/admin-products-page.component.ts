@@ -1,21 +1,24 @@
 import { CurrencyPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import {
+  Subject,
   catchError,
   debounceTime,
-  distinctUntilChanged,
   map,
   merge,
   of,
   startWith,
   switchMap,
   tap,
-  Subject,
 } from 'rxjs';
-import { Product } from '../../core/models/api.models';
+import { Brand, Category, Product, ProductQuery } from '../../core/models/api.models';
+import { TaxonomyService } from '../../core/services/taxonomy.service';
 import { ProductService } from '../catalog/product.service';
+
+type StockFilter = 'all' | 'in' | 'out';
 
 @Component({
   selector: 'app-admin-products-page',
@@ -26,8 +29,22 @@ import { ProductService } from '../catalog/product.service';
 })
 export class AdminProductsPageComponent implements OnInit {
   private readonly service = inject(ProductService);
+  private readonly taxonomy = inject(TaxonomyService);
   private readonly requestedPage = new Subject<number>();
-  readonly search = new FormControl('', { nonNullable: true });
+
+  readonly filters = new FormGroup({
+    q: new FormControl('', { nonNullable: true }),
+    brandId: new FormControl<number | null>(null),
+    categoryId: new FormControl<number | null>(null),
+    subcategoryId: new FormControl<number | null>(null),
+    stock: new FormControl<StockFilter>('all', { nonNullable: true }),
+  });
+  readonly brands = signal<Brand[]>([]);
+  readonly categories = signal<Category[]>([]);
+  private readonly categoryId = signal<number | null>(null);
+  readonly subcategories = computed(
+    () => this.categories().find((category) => category.id === this.categoryId())?.subcategories ?? [],
+  );
   readonly products = signal<Product[]>([]);
   readonly loading = signal(true);
   readonly error = signal('');
@@ -35,32 +52,42 @@ export class AdminProductsPageComponent implements OnInit {
   readonly pages = signal(1);
   readonly total = signal(0);
 
-  ngOnInit(): void {
-    const searchRequests = this.search.valueChanges.pipe(
-      startWith(this.search.value),
-      debounceTime(300),
-      distinctUntilChanged(),
-      map((term) => ({ term, page: 0 })),
-    );
-    const pageRequests = this.requestedPage.pipe(
-      map((page) => ({ term: this.search.value, page })),
-    );
+  constructor() {
+    // Picking a different category invalidates the previously chosen subcategory.
+    this.filters.controls.categoryId.valueChanges.pipe(takeUntilDestroyed()).subscribe((id) => {
+      this.categoryId.set(id);
+      this.filters.controls.subcategoryId.setValue(null, { emitEvent: false });
+    });
+  }
 
-    merge(searchRequests, pageRequests)
+  ngOnInit(): void {
+    this.taxonomy.brands(true).subscribe({ next: (brands) => this.brands.set(brands), error: () => undefined });
+    this.taxonomy.categories(true).subscribe({
+      next: (categories) => this.categories.set(categories),
+      error: () => undefined,
+    });
+
+    const filterChanges = this.filters.valueChanges.pipe(
+      startWith(this.filters.getRawValue()),
+      debounceTime(300),
+      map(() => 0),
+    );
+    merge(filterChanges, this.requestedPage)
       .pipe(
-        tap(({ page }) => {
+        tap((page) => {
           this.page.set(page);
           this.loading.set(true);
           this.error.set('');
         }),
-        switchMap(({ term, page }) =>
-          this.service.search(term.trim(), page, 12).pipe(
+        switchMap((page) =>
+          this.service.list({ ...this.query(), page, size: 12, sort: 'name' }).pipe(
             catchError((error: { message?: string }) => {
               this.error.set(error.message || 'Could not load products.');
               return of(null);
             }),
           ),
         ),
+        takeUntilDestroyed(),
       )
       .subscribe((result) => {
         this.loading.set(false);
@@ -75,12 +102,29 @@ export class AdminProductsPageComponent implements OnInit {
       });
   }
 
+  filtered(): boolean {
+    const value = this.filters.getRawValue();
+    return !!(value.q.trim() || value.brandId || value.categoryId || value.subcategoryId || value.stock !== 'all');
+  }
+  clearFilters(): void {
+    this.filters.reset({ q: '', brandId: null, categoryId: null, subcategoryId: null, stock: 'all' });
+  }
   goToPage(page: number): void {
     if (page < 0 || page >= this.pages()) return;
     this.requestedPage.next(page);
   }
-
   retry(): void {
     this.requestedPage.next(this.page());
+  }
+
+  private query(): ProductQuery {
+    const value = this.filters.getRawValue();
+    return {
+      q: value.q.trim() || undefined,
+      brandIds: value.brandId ? [value.brandId] : undefined,
+      categoryId: value.categoryId ?? undefined,
+      subcategoryId: value.subcategoryId ?? undefined,
+      inStock: value.stock === 'in' ? true : value.stock === 'out' ? false : undefined,
+    };
   }
 }

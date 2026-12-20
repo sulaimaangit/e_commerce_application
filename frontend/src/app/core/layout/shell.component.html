@@ -1,7 +1,7 @@
-<header class="site-header">
+<header class="site-header" (keydown.escape)="catalogOpen.set(false)">
   <div class="container header-row">
-    <a class="brand" routerLink="/" aria-label="Field and Form home"
-      ><span class="brand-mark">f.</span><span>field<span class="brand-amp">&</span>form</span></a
+    <a class="brand" routerLink="/" aria-label="RigForge home" (click)="closeMenus()"
+      ><span class="brand-mark">R</span><span>Rig<span class="brand-amp">Forge</span></span></a
     >
     <button
       class="menu-toggle"
@@ -13,9 +13,20 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
     </button>
     <nav class="main-nav" [class.open]="menuOpen()" aria-label="Main navigation">
-      <a routerLink="/catalog" routerLinkActive="active" (click)="menuOpen.set(false)">Shop</a>
+      @if (categories().length) {
+        <button
+          class="category-toggle"
+          type="button"
+          [attr.aria-expanded]="catalogOpen()"
+          aria-controls="category-menu"
+          (click)="catalogOpen.update((v) => !v)"
+        >
+          Shop by category <span aria-hidden="true">▾</span>
+        </button>
+      }
+      <a routerLink="/catalog" routerLinkActive="active" (click)="closeMenus()">All products</a>
       <a routerLink="/cart" (click)="menuOpen.set(false)">Cart</a>
-      <a routerLink="/about" (click)="menuOpen.set(false)">Our story</a>
+      <a routerLink="/about" (click)="menuOpen.set(false)">About</a>
       @if (auth.isAuthenticated()) {
         <a routerLink="/user/profile" (click)="menuOpen.set(false)">Account</a>
         @if (auth.isAdmin()) {
@@ -31,15 +42,46 @@
       ></a>
     </nav>
   </div>
+  @if (catalogOpen() && categories().length) {
+    <nav class="category-menu" id="category-menu" aria-label="Shop by category">
+      <div class="container category-grid">
+        @for (category of categories(); track category.id) {
+          <div class="category-group">
+            <a
+              class="category-title"
+              routerLink="/catalog"
+              [queryParams]="{ categoryId: category.id }"
+              (click)="closeMenus()"
+              >{{ category.name }}</a
+            >
+            @if (category.subcategories.length) {
+              <ul>
+                @for (sub of category.subcategories; track sub.id) {
+                  <li>
+                    <a
+                      routerLink="/catalog"
+                      [queryParams]="{ categoryId: category.id, subcategoryId: sub.id }"
+                      (click)="closeMenus()"
+                      >{{ sub.name }}</a
+                    >
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </div>
+    </nav>
+  }
 </header>
 <main><ng-content /></main>
 <footer class="site-footer">
   <div class="container footer-row">
     <a class="brand" routerLink="/"
-      ><span class="brand-mark">f.</span><span>field<span class="brand-amp">&</span>form</span></a
+      ><span class="brand-mark">R</span><span>Rig<span class="brand-amp">Forge</span></span></a
     >
-    <p>Useful things, made for everyday.</p>
-    <span>© 2026 Field & Form</span>
+    <p>PC components, peripherals and equipment for builders across India.</p>
+    <span>© 2026 RigForge</span>
   </div>
 </footer>
 @if (toast.message() || toast.reference()) {

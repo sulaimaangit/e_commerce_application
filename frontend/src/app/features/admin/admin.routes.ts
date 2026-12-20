@@ -25,11 +25,15 @@ export const ADMIN_ROUTES: Routes = [
       ),
   },
   {
-    path: 'categories/new',
+    path: 'catalog',
     loadComponent: () =>
-      import('./admin-category-form-page.component').then(
-        (page) => page.AdminCategoryFormPageComponent,
+      import('./admin-catalog-setup-page.component').then(
+        (page) => page.AdminCatalogSetupPageComponent,
       ),
+  },
+  {
+    path: 'categories/new',
+    redirectTo: 'catalog',
   },
   {
     path: 'inventory',

@@ -15,11 +15,61 @@ export interface Product {
   category: string;
   subCategory: string | null;
   imageUrl: string | null;
+  brandId: number;
+  categoryId: number;
+  subcategoryId: number | null;
+}
+export interface Brand {
+  id: number;
+  name: string;
+  slug: string;
+  active: boolean;
+}
+export interface Subcategory {
+  id: number;
+  categoryId: number;
+  name: string;
+  slug: string;
+  displayOrder: number;
+  active: boolean;
 }
 export interface Category {
   id: number;
   name: string;
+  slug: string;
   description: string | null;
+  displayOrder: number;
+  active: boolean;
+  subcategories: Subcategory[];
+}
+export interface Facet {
+  id: number;
+  name: string;
+  count: number;
+}
+export interface SubcategoryFacet extends Facet {
+  categoryId: number;
+}
+export interface ProductFacets {
+  brands: Facet[];
+  categories: Facet[];
+  subcategories: SubcategoryFacet[];
+  minPrice: number | null;
+  maxPrice: number | null;
+}
+export type ProductSort = 'name' | 'price_asc' | 'price_desc' | 'newest';
+/** Everything the catalog can be filtered by; mirrored one-to-one in the page URL. */
+export interface ProductQuery {
+  categoryId?: number;
+  subcategoryId?: number;
+  brandIds?: number[];
+  minPrice?: number;
+  maxPrice?: number;
+  inStock?: boolean;
+  q?: string;
+  sort?: ProductSort;
+  page?: number;
+  size?: number;
 }
 export interface AuthResult {
   id: number;

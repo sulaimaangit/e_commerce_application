@@ -1,10 +1,26 @@
 <section class="container detail">
-  <a class="back" routerLink="/catalog">← Back to the collection</a>
+  <nav class="back" aria-label="Breadcrumb">
+    <a routerLink="/">Home</a>
+    <span aria-hidden="true"> › </span>
+    @if (product(); as crumb) {
+      <a routerLink="/catalog" [queryParams]="{ categoryId: crumb.categoryId }">{{ crumb.category }}</a>
+      @if (crumb.subcategoryId && crumb.subCategory) {
+        <span aria-hidden="true"> › </span>
+        <a
+          routerLink="/catalog"
+          [queryParams]="{ categoryId: crumb.categoryId, subcategoryId: crumb.subcategoryId }"
+          >{{ crumb.subCategory }}</a
+        >
+      }
+    } @else {
+      <a routerLink="/catalog">All products</a>
+    }
+  </nav>
   @if (loading()) {
-    <div class="loading">Loading this piece…</div>
+    <div class="loading">Loading product…</div>
   } @else if (error()) {
     <div class="loading">
-      <h1>Piece not found</h1>
+      <h1>Product not found</h1>
       <p>{{ error() }}</p>
     </div>
   } @else if (product(); as item) {
@@ -25,8 +41,7 @@
         <strong class="price">{{ item.price | currency: 'INR' : 'symbol' : '1.2-2' }}</strong>
         <p>
           {{
-            item.description ||
-              'A thoughtful everyday piece, chosen for its quality and usefulness.'
+            item.description || 'No description has been added for this product yet.'
           }}
         </p>
         <p class="stock" [class.out]="item.stockQuantity < 1">
@@ -54,7 +69,9 @@
           </div>
           <div>
             <dt>Brand</dt>
-            <dd>{{ item.brand }}</dd>
+            <dd>
+              <a routerLink="/catalog" [queryParams]="{ brandId: item.brandId }">{{ item.brand }}</a>
+            </dd>
           </div>
         </dl>
       </div>

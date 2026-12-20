@@ -3,13 +3,22 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
+export type QueryParams = Record<
+  string,
+  string | number | boolean | null | undefined | readonly (string | number)[]
+>;
+
 @Injectable({ providedIn: 'root' })
 export class ApiClient {
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiBaseUrl;
-  get<T>(path: string, params?: Record<string, string | number>): Observable<T> {
+  get<T>(path: string, params?: QueryParams): Observable<T> {
     let query = new HttpParams();
-    for (const [key, value] of Object.entries(params ?? {})) query = query.set(key, value);
+    for (const [key, value] of Object.entries(params ?? {})) {
+      if (value === undefined || value === null || value === '') continue;
+      // arrays become repeated parameters: brandId=1&brandId=2
+      for (const item of Array.isArray(value) ? value : [value]) query = query.append(key, String(item));
+    }
     return this.http.get<T>(`${this.base}${path}`, { params: query });
   }
   post<T>(

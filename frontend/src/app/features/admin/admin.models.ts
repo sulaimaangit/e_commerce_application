@@ -17,15 +17,10 @@ export interface ProductCreateRequest {
   description: string;
   price: number;
   stockQuantity: number;
-  brand: string;
-  category: string;
-  subCategory: string;
+  brandId: number;
+  categoryId: number;
+  subcategoryId: number | null;
   imageUrl: string;
-}
-
-export interface CategoryCreateRequest {
-  name: string;
-  description: string;
 }
 
 export type OrderStatus =

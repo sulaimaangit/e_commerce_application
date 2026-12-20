@@ -1,8 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from '../../core/services/api-client.service';
-import { Category, Order, Page, Product } from '../../core/models/api.models';
+import { Order, Page, Product } from '../../core/models/api.models';
 import {
-  CategoryCreateRequest,
   InventoryStock,
   OrderStatus,
   ProductCreateRequest,
@@ -25,9 +24,6 @@ export class AdminService {
   }
   deleteProduct(id: number) {
     return this.api.delete<void>(`/products/${id}`);
-  }
-  createCategory(input: CategoryCreateRequest) {
-    return this.api.post<Category>('/categories', input);
   }
   stock(productId: number) {
     return this.api.get<InventoryStock>(`/inventory/stock/${productId}`);

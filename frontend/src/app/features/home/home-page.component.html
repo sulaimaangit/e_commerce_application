@@ -1,32 +1,33 @@
 <section class="hero">
   <div class="container hero-grid">
     <div class="hero-copy">
-      <span class="eyebrow">Good things, made useful</span>
-      <h1>Make room for<br /><em>the everyday.</em></h1>
+      <span class="eyebrow">PC components &amp; peripherals</span>
+      <h1>Build the rig<br /><em>you have planned.</em></h1>
       <p>
-        Thoughtful pieces for slower mornings, better meals, and all the little moments in between.
+        Processors, graphics cards, motherboards, memory, storage, monitors and peripherals from the
+        brands builders trust, priced in rupees.
       </p>
       <a class="button" routerLink="/catalog"
-        >Explore the collection <span aria-hidden="true">→</span></a
+        >Shop components <span aria-hidden="true">→</span></a
       >
-      <div class="trust"><span>✳ Thoughtfully sourced</span><span>✳ Made to be used</span></div>
+      <div class="trust"><span>✳ Genuine brands</span><span>✳ Built for builders</span></div>
     </div>
-    <div class="hero-art" role="img" aria-label="Warmly styled home objects">
+    <div class="hero-art" role="img" aria-label="Illustration of PC components">
       <div class="sun"></div>
       <div class="vase vase-one"></div>
       <div class="vase vase-two"></div>
       <div class="plant">✳</div>
-      <div class="art-label">EVERYDAY<br />OBJECTS<br />NO. 01</div>
+      <div class="art-label">COMPONENTS<br />PERIPHERALS<br />NO. 01</div>
     </div>
   </div>
 </section>
 <section class="container featured">
   <div class="section-head">
     <div>
-      <span class="eyebrow">A few favorites</span>
-      <h2>Good things to start with</h2>
+      <span class="eyebrow">Popular right now</span>
+      <h2>Start your build here</h2>
     </div>
-    <a routerLink="/catalog" class="text-link">Shop everything →</a>
+    <a routerLink="/catalog" class="text-link">Shop all products →</a>
   </div>
   @if (loading()) {
     <div class="grid">
@@ -41,13 +42,13 @@
       }
     </div>
   } @else {
-    <p class="notice">{{ error() || 'Our shelves are being refreshed. Check back soon.' }}</p>
+    <p class="notice">{{ error() || 'New stock is on its way. Check back soon.' }}</p>
   }
 </section>
 <section class="promise">
   <div class="container promise-inner">
-    <span class="eyebrow">Less, but better</span>
-    <h2>Useful things should feel<br />good to live with.</h2>
-    <a class="text-link" routerLink="/about">A little about us →</a>
+    <span class="eyebrow">Why RigForge</span>
+    <h2>Parts you can trust,<br />for builds that last.</h2>
+    <a class="text-link" routerLink="/about">About RigForge →</a>
   </div>
 </section>

@@ -6,29 +6,66 @@
     </div>
     <a class="button" routerLink="/admin/products/new">Add product</a>
   </div>
-  <div class="toolbar">
-    <label for="product-search">Search products</label>
-    <input
-      id="product-search"
-      type="search"
-      [formControl]="search"
-      placeholder="Name, brand, or category"
-    />
-    <span>{{ total() }} products</span>
-  </div>
+  <form class="surface filters" [formGroup]="filters" (submit)="$event.preventDefault()">
+    <label class="wide">
+      <span>Search products</span>
+      <input id="product-search" type="search" formControlName="q" placeholder="Name, brand, or category" />
+    </label>
+    <label>
+      <span>Brand</span>
+      <select formControlName="brandId">
+        <option [ngValue]="null">All brands</option>
+        @for (brand of brands(); track brand.id) {
+          <option [ngValue]="brand.id">{{ brand.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      <span>Category</span>
+      <select formControlName="categoryId">
+        <option [ngValue]="null">All categories</option>
+        @for (category of categories(); track category.id) {
+          <option [ngValue]="category.id">{{ category.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      <span>Subcategory</span>
+      <select formControlName="subcategoryId" [attr.aria-disabled]="!subcategories().length">
+        <option [ngValue]="null">All subcategories</option>
+        @for (sub of subcategories(); track sub.id) {
+          <option [ngValue]="sub.id">{{ sub.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      <span>Stock</span>
+      <select formControlName="stock">
+        <option value="all">Any stock</option>
+        <option value="in">In stock</option>
+        <option value="out">Out of stock</option>
+      </select>
+    </label>
+    <div class="filter-foot">
+      <span>{{ total() }} products</span>
+      @if (filtered()) {
+        <button class="button button-secondary" type="button" (click)="clearFilters()">Clear filters</button>
+      }
+    </div>
+  </form>
   @if (loading()) {
     <p>Loading products…</p>
   } @else if (error()) {
     <p class="error-text" role="alert">{{ error() }}</p>
     <button class="button button-secondary" type="button" (click)="retry()">Try again</button>
   } @else if (!products().length) {
-    <p>No products found.</p>
+    <p>No products match these filters.</p>
   } @else {
     @for (product of products(); track product.id) {
       <article class="surface row">
         <div>
           <strong>{{ product.name }}</strong>
-          <small>{{ product.category }} · {{ product.stockQuantity }} in stock</small>
+          <small>{{ product.brand }} · {{ product.category }}@if (product.subCategory) { › {{ product.subCategory }} } · {{ product.stockQuantity }} in stock</small>
         </div>
         <div class="actions">
           <strong>{{ product.price | currency: 'INR' }}</strong>
