@@ -1,12 +1,16 @@
-# E-commerce microservices
+# RigForge — e-commerce microservices
 
-Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend. Services register with Eureka, use an external PostgreSQL server with a separate database per data-owning service, and exchange Saga events through Kafka. Cart data is stored in the `order` database. Use the API Gateway at `http://localhost:8080` for application requests.
+Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend and Angular storefront for PC components and equipment (prices in INR). Services register with Eureka, use an external PostgreSQL server with a separate database per data-owning service, and exchange Saga events through Kafka. Cart data is stored in the `order` database. Use the API Gateway at `http://localhost:8080` for application requests.
 
 ## Repository layout
 
-The backend source, Gradle wrapper, services, Docker Compose file, Dockerfiles, and Postman assets are under `backend/`. The root contains this README, the root `.gitignore`, and Git metadata.
-
-The Angular application is under `frontend/`.
+| Path | Contents |
+| --- | --- |
+| `backend/` | Gradle multi-project: the services, shared libraries (`common-logging`, `event-contracts`), `docker-compose.yml`, `.env.example` and the Postman collection in `backend/postman/` |
+| `frontend/` | Angular storefront and admin app, its Dockerfile and Nginx config |
+| `scripts/` | PostgreSQL backup, restore and migration helpers (`scripts/db/`) |
+| `docs/` | `database.md` — database setup, migration, backups and AWS RDS |
+| `.github/` | CI workflow |
 
 This README and `docs/database.md` document the application setup, service operations, and database architecture.
 
@@ -118,7 +122,7 @@ The default payment provider is a local test stub. It returns an intent and clie
 
 The complete request set is in [backend/postman/e-commerce.postman_collection.json](backend/postman/e-commerce.postman_collection.json). Import it into Postman and use its collection variables. Requests go through the gateway at port 8080.
 
-All services and the gateway return errors using the shared [OpenAPI error contract](backend/openapi/error-responses.yaml): timestamp, HTTP status, stable code, safe message, path, trace ID, and a `fieldErrors` array. Internal details for 5xx responses are logged with the trace ID and are not returned to clients.
+All services and the gateway return errors using one shared error contract: `timestamp`, HTTP `status`, stable `code`, safe `message`, `path`, `traceId`, and a `fieldErrors` array of `{field, message}`. Internal details for 5xx responses are logged with the trace ID and are not returned to clients.
 
 Login and registration return a 15-minute access token in the response body and set a seven-day refresh token as an HttpOnly, SameSite=Strict cookie scoped to `/api/auth`. `AUTH_REFRESH_COOKIE_SECURE=true` enables Secure cookies for HTTPS deployments; it defaults off for local HTTP. Refresh requests use the cookie and must include `X-Requested-With: XMLHttpRequest`; each successful refresh rotates the token, and reuse revokes its token family. Logout revokes the current refresh token and clears the cookie. Set `AUTH_REFRESH_COOKIE_ENABLED=false` to temporarily restore the legacy body-token transport.
 

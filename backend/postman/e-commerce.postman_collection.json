@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "RigForge API",
-    "description": "API smoke collection. Requests use the API Gateway. All services return errors as {timestamp,status,code,message,path,traceId,fieldErrors}; see backend/openapi/error-responses.yaml. 5xx responses are generic and include a traceId for server-side logs. Authentication, profiles, and addresses are handled by auth-service; brands, categories, subcategories, products and inventory by catalog-service; cart, orders, sales, and notifications by order-service. Order, inventory, and payment Saga events remain asynchronous through Kafka. Set adminEmail and adminPassword from backend/.env before using Login admin.",
+    "description": "API smoke collection. Requests use the API Gateway. All services return errors as {timestamp,status,code,message,path,traceId,fieldErrors}; 5xx responses are generic and include a traceId for server-side logs. Authentication, profiles, and addresses are handled by auth-service; brands, categories, subcategories, products and inventory by catalog-service; cart, orders, sales, and notifications by order-service. Order, inventory, and payment Saga events remain asynchronous through Kafka. Set adminEmail and adminPassword from backend/.env before using Login admin.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
