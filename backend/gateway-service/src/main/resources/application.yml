@@ -25,7 +25,7 @@ spring:
             - id: catalog-service-products
               uri: lb://catalog-service
               predicates:
-                - Path=/api/products,/api/products/**,/api/categories,/api/categories/**
+                - Path=/api/products,/api/products/**,/api/categories,/api/categories/**,/api/brands,/api/brands/**,/api/subcategories,/api/subcategories/**
             - id: auth-service-user-profile
               uri: lb://auth-service
               predicates:

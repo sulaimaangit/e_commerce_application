@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "E-commerce Microservices API",
-    "description": "API smoke collection. Requests use the API Gateway. All services return errors as {timestamp,status,code,message,path,traceId,fieldErrors}; see backend/openapi/error-responses.yaml. 5xx responses are generic and include a traceId for server-side logs. Authentication, profiles, and addresses are handled by auth-service; products and inventory by catalog-service; cart, orders, sales, and notifications by order-service. Order, inventory, and payment Saga events remain asynchronous through Kafka. Set adminEmail and adminPassword from backend/.env before using Login admin.",
+    "name": "RigForge API",
+    "description": "API smoke collection. Requests use the API Gateway. All services return errors as {timestamp,status,code,message,path,traceId,fieldErrors}; see backend/openapi/error-responses.yaml. 5xx responses are generic and include a traceId for server-side logs. Authentication, profiles, and addresses are handled by auth-service; brands, categories, subcategories, products and inventory by catalog-service; cart, orders, sales, and notifications by order-service. Order, inventory, and payment Saga events remain asynchronous through Kafka. Set adminEmail and adminPassword from backend/.env before using Login admin.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -12,7 +12,7 @@
     { "key": "adminPassword", "value": "set-from-env" },
     { "key": "token", "value": "" },
     { "key": "adminToken", "value": "" },
-    { "key": "productId", "value": "1" },
+    { "key": "productId", "value": "1" }, { "key": "brandId", "value": "1" }, { "key": "categoryId", "value": "1" }, { "key": "subcategoryId", "value": "1" },
     { "key": "orderId", "value": "1" },
     { "key": "orderIdempotencyKey", "value": "" },
     { "key": "paymentIdempotencyKey", "value": "" },
@@ -159,28 +159,26 @@
     {
       "name": "Catalog",
       "item": [
-        { "name": "Search products", "request": { "method": "GET", "url": "{{baseUrl}}/api/products?search=mug&page=0&size=20&sortBy=name&direction=asc" } },
-        {
-          "name": "Create category (admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('category created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('categoryName', pm.response.json().name);"] } }],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Authorization", "value": "******" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Kitchen {{$timestamp}}\",\n  \"description\": \"Postman smoke test category\"\n}", "options": { "raw": { "language": "json" } } },
-            "url": "{{baseUrl}}/api/categories"
-          }
-        },
-        {
-          "name": "Create product (admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('product created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('productId', pm.response.json().id);"] } }],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Demo Mug {{$timestamp}}\",\n  \"description\": \"Postman smoke test product\",\n  \"price\": 12.50,\n  \"stockQuantity\": 25,\n  \"brand\": \"Demo\",\n  \"category\": \"{{categoryName}}\",\n  \"subCategory\": \"Drinkware\",\n  \"imageUrl\": \"https://example.com/mug.png\"\n}", "options": { "raw": { "language": "json" } } },
-            "url": "{{baseUrl}}/api/products"
-          }
-        },
-        { "name": "Get product", "request": { "method": "GET", "url": "{{baseUrl}}/api/products/{{productId}}" } }
+        {"name": "List brands (public)", "request": {"method": "GET", "url": "{{baseUrl}}/api/brands"}},
+        {"name": "List brands incl. inactive (admin)", "request": {"method": "GET", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "url": "{{baseUrl}}/api/brands?includeInactive=true"}},
+        {"name": "Create brand (admin)", "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('brandId saved', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('brandId', pm.response.json().id);"]}}], "request": {"method": "POST", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\n  \"name\": \"Brand {{$timestamp}}\"\n}", "options": {"raw": {"language": "json"}}}, "url": "{{baseUrl}}/api/brands"}},
+        {"name": "Rename brand (admin)", "request": {"method": "PUT", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\n  \"name\": \"Brand renamed {{$timestamp}}\",\n  \"active\": true\n}", "options": {"raw": {"language": "json"}}}, "url": "{{baseUrl}}/api/brands/{{brandId}}"}},
+        {"name": "Deactivate brand (admin)", "request": {"method": "PATCH", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "url": "{{baseUrl}}/api/brands/{{brandId}}/deactivate"}},
+        {"name": "List categories with subcategories (public)", "request": {"method": "GET", "url": "{{baseUrl}}/api/categories"}},
+        {"name": "Create category (admin)", "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('categoryId saved', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('categoryId', pm.response.json().id);", "pm.collectionVariables.set('categoryName', pm.response.json().name);"]}}], "request": {"method": "POST", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\n  \"name\": \"Category {{$timestamp}}\",\n  \"description\": \"Postman smoke test category\",\n  \"displayOrder\": 500\n}", "options": {"raw": {"language": "json"}}}, "url": "{{baseUrl}}/api/categories"}},
+        {"name": "Update category (admin)", "request": {"method": "PUT", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\n  \"name\": \"Category updated {{$timestamp}}\",\n  \"displayOrder\": 510\n}", "options": {"raw": {"language": "json"}}}, "url": "{{baseUrl}}/api/categories/{{categoryId}}"}},
+        {"name": "Deactivate category (admin; 409 while it has active subcategories or products)", "request": {"method": "PATCH", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "url": "{{baseUrl}}/api/categories/{{categoryId}}/deactivate"}},
+        {"name": "List subcategories of a category (public)", "request": {"method": "GET", "url": "{{baseUrl}}/api/categories/{{categoryId}}/subcategories"}},
+        {"name": "Create subcategory (admin)", "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('subcategoryId saved', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('subcategoryId', pm.response.json().id);"]}}], "request": {"method": "POST", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\n  \"name\": \"Subcategory {{$timestamp}}\"\n}", "options": {"raw": {"language": "json"}}}, "url": "{{baseUrl}}/api/categories/{{categoryId}}/subcategories"}},
+        {"name": "Update subcategory (admin)", "request": {"method": "PUT", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\n  \"name\": \"Subcategory renamed {{$timestamp}}\",\n  \"displayOrder\": 20\n}", "options": {"raw": {"language": "json"}}}, "url": "{{baseUrl}}/api/subcategories/{{subcategoryId}}"}},
+        {"name": "Deactivate subcategory (admin)", "request": {"method": "PATCH", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "url": "{{baseUrl}}/api/subcategories/{{subcategoryId}}/deactivate"}},
+        {"name": "Search products", "request": {"method": "GET", "url": "{{baseUrl}}/api/products?q=mug&page=0&size=20&sort=name"}},
+        {"name": "Filter products (category, subcategory, brands, price in INR, in stock, sort)", "request": {"method": "GET", "url": "{{baseUrl}}/api/products?categoryId={{categoryId}}&subcategoryId={{subcategoryId}}&brandId={{brandId}}&minPrice=1000&maxPrice=50000&inStock=true&sort=price_asc&page=0&size=12"}},
+        {"name": "Product facets (counts per brand / category / subcategory)", "request": {"method": "GET", "url": "{{baseUrl}}/api/products/facets?categoryId={{categoryId}}&inStock=true"}},
+        {"name": "Create product (admin)", "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('productId saved', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('productId', pm.response.json().id);"]}}], "request": {"method": "POST", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\n  \"name\": \"Demo Mug {{$timestamp}}\",\n  \"description\": \"Postman smoke test product\",\n  \"price\": 12.5,\n  \"stockQuantity\": 25,\n  \"brandId\": {{brandId}},\n  \"categoryId\": {{categoryId}},\n  \"subcategoryId\": {{subcategoryId}},\n  \"imageUrl\": \"https://example.com/mug.png\"\n}", "options": {"raw": {"language": "json"}}}, "url": "{{baseUrl}}/api/products"}},
+        {"name": "Update product (admin)", "request": {"method": "PUT", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\n  \"name\": \"Demo Mug v2\",\n  \"description\": \"Updated\",\n  \"price\": 15,\n  \"stockQuantity\": 30,\n  \"brandId\": {{brandId}},\n  \"categoryId\": {{categoryId}},\n  \"subcategoryId\": {{subcategoryId}},\n  \"imageUrl\": null\n}", "options": {"raw": {"language": "json"}}}, "url": "{{baseUrl}}/api/products/{{productId}}"}},
+        {"name": "Get product", "request": {"method": "GET", "url": "{{baseUrl}}/api/products/{{productId}}"}},
+        {"name": "Delete product (admin; soft delete)", "request": {"method": "DELETE", "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}, {"key": "Content-Type", "value": "application/json"}], "url": "{{baseUrl}}/api/products/{{productId}}"}}
       ]
     },
     {
