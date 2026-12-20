@@ -87,6 +87,22 @@ export interface LoginPayload {
   email: string;
   password: string;
 }
+export type CheckoutPaymentMethod = 'CARD' | 'UPI' | 'NET_BANKING' | 'CASH_ON_DELIVERY';
+export interface ShippingAddressInput {
+  recipientName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+}
+/** Optional extras sent with an order; older clients send none and get a card order without an address. */
+export interface CheckoutDetails {
+  paymentMethod?: CheckoutPaymentMethod;
+  shippingAddress?: ShippingAddressInput;
+}
 export interface OrderItemInput {
   productId: number;
   quantity: number;

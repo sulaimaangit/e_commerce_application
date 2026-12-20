@@ -28,3 +28,46 @@
 .hint {
   font-size: 0.83rem;
 }
+
+form {
+  display: grid;
+  gap: 1rem;
+}
+fieldset.notice {
+  border: 0;
+  margin: 0;
+}
+fieldset legend {
+  font-weight: 800;
+  padding: 0;
+  margin-bottom: 0.6rem;
+  color: var(--ink);
+}
+.grid {
+  display: grid;
+  gap: 0.3rem;
+}
+.grid label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-top: 0.5rem;
+  color: var(--ink);
+}
+.grid input {
+  min-height: 2.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  padding: 0.5rem 0.7rem;
+  background: #fff;
+}
+.method {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.2rem;
+  cursor: pointer;
+}
+.method small {
+  display: block;
+  color: var(--muted);
+}

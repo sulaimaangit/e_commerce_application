@@ -3,7 +3,7 @@
   <h1>Checkout</h1>
   @if (loading()) {
     <p>Loading your cart…</p>
-  } @else if (error()) {
+  } @else if (error() && !cart()) {
     <p class="error-text">{{ error() }}</p>
   } @else if (cart(); as value) {
     @if (!value.items.length) {
@@ -12,22 +12,67 @@
         <a routerLink="/catalog">Browse products</a>
       </div>
     } @else {
-      <div class="notice">
-        @for (item of value.items; track item.productId) {
-          <p>
-            <span>{{ item.productName }} × {{ item.quantity }}</span
-            ><strong>{{ item.lineTotal | currency: 'INR' }}</strong>
+      <form [formGroup]="form" (ngSubmit)="placeOrder()" novalidate>
+        <fieldset class="notice">
+          <legend>Delivery address</legend>
+          <div class="grid">
+            <label for="co-name">Full name</label>
+            <input id="co-name" formControlName="recipientName" autocomplete="name" />
+            @if (showError('recipientName')) { <small class="error-text">{{ fieldError('recipientName', 'Enter the recipient name.') }}</small> }
+
+            <label for="co-phone">Phone</label>
+            <input id="co-phone" formControlName="phone" autocomplete="tel" inputmode="tel" />
+            @if (showError('phone')) { <small class="error-text">{{ fieldError('phone', 'Enter a valid phone number.') }}</small> }
+
+            <label for="co-line1">Address</label>
+            <input id="co-line1" formControlName="line1" autocomplete="address-line1" />
+            @if (showError('line1')) { <small class="error-text">{{ fieldError('line1', 'Enter your street address.') }}</small> }
+
+            <label for="co-line2">Apartment, landmark (optional)</label>
+            <input id="co-line2" formControlName="line2" autocomplete="address-line2" />
+
+            <label for="co-city">City</label>
+            <input id="co-city" formControlName="city" autocomplete="address-level2" />
+            @if (showError('city')) { <small class="error-text">{{ fieldError('city', 'Enter your city.') }}</small> }
+
+            <label for="co-state">State</label>
+            <input id="co-state" formControlName="state" autocomplete="address-level1" />
+            @if (showError('state')) { <small class="error-text">{{ fieldError('state', 'Enter your state.') }}</small> }
+
+            <label for="co-pin">PIN code</label>
+            <input id="co-pin" formControlName="postalCode" autocomplete="postal-code" inputmode="numeric" maxlength="6" />
+            @if (showError('postalCode')) { <small class="error-text">{{ fieldError('postalCode', 'Enter a 6-digit PIN code.') }}</small> }
+          </div>
+        </fieldset>
+
+        <fieldset class="notice methods">
+          <legend>Payment method</legend>
+          @for (choice of paymentChoices; track choice.value) {
+            <label class="method">
+              <input type="radio" formControlName="paymentMethod" [value]="choice.value" />
+              <span><strong>{{ choice.label }}</strong><small>{{ choice.hint }}</small></span>
+            </label>
+          }
+        </fieldset>
+
+        <div class="notice">
+          @for (item of value.items; track item.productId) {
+            <p>
+              <span>{{ item.productName }} × {{ item.quantity }}</span
+              ><strong>{{ item.lineTotal | currency: 'INR' }}</strong>
+            </p>
+          }
+          <hr />
+          <p class="total">
+            <span>Total</span><strong>{{ value.totalAmount | currency: 'INR' }}</strong>
           </p>
-        }
-        <hr />
-        <p class="total">
-          <span>Total</span><strong>{{ value.totalAmount | currency: 'INR' }}</strong>
-        </p>
-        <button class="button" [disabled]="pending()" (click)="placeOrder()">
-          {{ pending() ? 'Placing order…' : 'Place order' }}
-        </button>
-        <p class="hint">Payment is prepared by the backend after order placement.</p>
-      </div>
+          @if (error()) { <p class="error-text" role="alert">{{ error() }}</p> }
+          <button class="button" type="submit" [disabled]="pending()">
+            {{ pending() ? 'Placing order…' : 'Place order' }}
+          </button>
+          <p class="hint">Payment is prepared by the backend after order placement.</p>
+        </div>
+      </form>
     }
   }
 </section>

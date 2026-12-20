@@ -1,43 +1,161 @@
 <section class="container page">
-  <span class="eyebrow">Catalog</span>
-  <h1>Inventory lookup</h1>
-  <p>Check available, reserved, and total stock for a product.</p>
-  <form class="surface lookup" (submit)="$event.preventDefault(); lookup()">
-    <label for="product-id">Product ID</label>
-    <input
-      id="product-id"
-      type="number"
-      min="1"
-      inputmode="numeric"
-      [value]="productId()"
-      (input)="setProductId($event)"
-    />
-    <button class="button" type="submit" [disabled]="productId() < 1 || loading()">
-      {{ loading() ? 'Checking…' : 'Check stock' }}
+  <span class="eyebrow">Operations</span>
+  <div class="head">
+    <h1>Inventory</h1>
+    <button class="button button-secondary" type="button" (click)="exportCsv()" [disabled]="exporting()">
+      {{ exporting() ? 'Preparing…' : 'Export CSV' }}
     </button>
-  </form>
+  </div>
+
+  <div class="cards" aria-label="Stock summary">
+    <button type="button" class="surface card" [class.on]="!query().status" (click)="filterByStatus(null)">
+      <span>Total products</span><strong>{{ result()?.summary?.totalProducts ?? '—' }}</strong>
+    </button>
+    <button type="button" class="surface card warn" [class.on]="query().status === 'LOW_STOCK'" (click)="filterByStatus('LOW_STOCK')">
+      <span>Low stock</span><strong>{{ result()?.summary?.lowStock ?? '—' }}</strong>
+    </button>
+    <button type="button" class="surface card bad" [class.on]="query().status === 'OUT_OF_STOCK'" (click)="filterByStatus('OUT_OF_STOCK')">
+      <span>Out of stock</span><strong>{{ result()?.summary?.outOfStock ?? '—' }}</strong>
+    </button>
+  </div>
+
+  <div class="surface filters">
+    <label class="wide">
+      <span>Search by product name or SKU</span>
+      <input type="search" [formControl]="search" placeholder="e.g. Vengeance or RF-000042" />
+    </label>
+    <form class="filter-row" [formGroup]="filters" (change)="applyFilters()">
+      <label>
+        <span>Brand</span>
+        <select formControlName="brandId">
+          <option [ngValue]="null">All brands</option>
+          @for (brand of brands(); track brand.id) { <option [ngValue]="brand.id">{{ brand.name }}</option> }
+        </select>
+      </label>
+      <label>
+        <span>Category</span>
+        <select formControlName="categoryId">
+          <option [ngValue]="null">All categories</option>
+          @for (category of categories(); track category.id) { <option [ngValue]="category.id">{{ category.name }}</option> }
+        </select>
+      </label>
+      <label>
+        <span>Subcategory</span>
+        <select formControlName="subcategoryId">
+          <option [ngValue]="null">{{ query().categoryId ? 'All subcategories' : 'Choose a category first' }}</option>
+          @for (sub of subcategories(); track sub.id) { <option [ngValue]="sub.id">{{ sub.name }}</option> }
+        </select>
+      </label>
+      <label>
+        <span>Stock status</span>
+        <select formControlName="status">
+          <option value="">Any status</option>
+          @for (status of statuses; track status) { <option [value]="status">{{ statusLabel[status] }}</option> }
+        </select>
+      </label>
+      <label>
+        <span>Sort by</span>
+        <select formControlName="sort">
+          <option value="name_asc">Name A–Z</option>
+          <option value="name_desc">Name Z–A</option>
+          <option value="available_asc">Available: low to high</option>
+          <option value="available_desc">Available: high to low</option>
+          <option value="updated_desc">Recently updated</option>
+          <option value="updated_asc">Least recently updated</option>
+        </select>
+      </label>
+      @if (filtered()) {
+        <button class="button button-secondary clear" type="button" (click)="clearAll()">Clear filters</button>
+      }
+    </form>
+  </div>
+
+  @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+
   @if (error()) {
-    <p class="error-text" role="alert">{{ error() }}</p>
+    <div class="empty">
+      <p class="error-text" role="alert">{{ error() }}</p>
+      <button class="button button-secondary" type="button" (click)="retry()">Try again</button>
+    </div>
+  } @else {
+    <div class="table-wrap" [attr.aria-busy]="loading()">
+      <table>
+        <caption class="sr-only">Inventory by product</caption>
+        <thead>
+          <tr>
+            <th scope="col">Product</th>
+            <th scope="col">Brand</th>
+            <th scope="col">Category</th>
+            <th scope="col" class="num">On hand</th>
+            <th scope="col" class="num">Reserved</th>
+            <th scope="col" class="num">Available</th>
+            <th scope="col" class="num">Low at</th>
+            <th scope="col">Status</th>
+            <th scope="col">Updated (IST)</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading() && !rows().length) {
+            @for (n of [1, 2, 3, 4, 5, 6]; track n) { <tr class="skeleton" aria-hidden="true"><td colspan="10"><span></span></td></tr> }
+          } @else {
+            @for (row of rows(); track row.productId) {
+              <tr [class.stale]="loading()">
+                <td>
+                  <div class="product">
+                    @if (row.imageUrl) {
+                      <img [src]="row.imageUrl" [alt]="row.name" width="44" height="44" loading="lazy" />
+                    } @else {
+                      <span class="noimg" aria-hidden="true">▢</span>
+                    }
+                    <div>
+                      <button type="button" class="name" (click)="drawerFor.set(row.productId)">{{ row.name }}</button>
+                      <small>{{ row.sku }} <app-copy-button [value]="row.sku" label="SKU" /></small>
+                    </div>
+                  </div>
+                </td>
+                <td>{{ row.brand }}</td>
+                <td>{{ row.category }}@if (row.subcategory) { <small>{{ row.subcategory }}</small> }</td>
+                <td class="num">{{ row.onHand }}</td>
+                <td class="num">{{ row.reserved }}</td>
+                <td class="num"><strong>{{ row.available }}</strong></td>
+                <td class="num">{{ row.lowStockThreshold }}</td>
+                <td><app-badge [tone]="tone(row.status)">{{ statusLabel[row.status] }}</app-badge></td>
+                <td>{{ row.updatedAt | date: dateTime : ist }}</td>
+                <td class="row-actions">
+                  <button type="button" class="link" (click)="startChange(row, 'RESTOCK')" [attr.aria-label]="'Restock ' + row.name">Restock</button>
+                  <button type="button" class="link" (click)="startChange(row, 'ADJUSTMENT')" [attr.aria-label]="'Adjust count for ' + row.name">Adjust</button>
+                  <button type="button" class="link danger" (click)="startChange(row, 'WRITE_OFF')" [attr.aria-label]="'Write off ' + row.name">Write off</button>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+      @if (!loading() && !rows().length) {
+        <div class="empty">
+          <h2>No products found</h2>
+          <p>{{ filtered() ? 'Try removing a filter or searching for something else.' : 'Products appear here once they are added to the catalog.' }}</p>
+          @if (filtered()) { <button class="button button-secondary" type="button" (click)="clearAll()">Clear filters</button> }
+        </div>
+      }
+    </div>
+
+    @if (result(); as r) {
+      @if (r.totalPages > 1) {
+        <nav class="paging" aria-label="Inventory pages">
+          <button class="button button-secondary" type="button" [disabled]="page() === 0" (click)="go(page() - 1)">Previous</button>
+          <span>Page {{ page() + 1 }} of {{ r.totalPages }} · {{ r.totalElements }} products</span>
+          <button class="button button-secondary" type="button" [disabled]="page() + 1 >= r.totalPages" (click)="go(page() + 1)">Next</button>
+        </nav>
+      }
+    }
   }
-  @if (stock(); as value) {
-    <dl class="surface result">
-      <div>
-        <dt>Product</dt>
-        <dd>#{{ value.productId }}</dd>
-      </div>
-      <div>
-        <dt>Available</dt>
-        <dd>{{ value.availableQuantity }}</dd>
-      </div>
-      <div>
-        <dt>Reserved</dt>
-        <dd>{{ value.reservedQuantity }}</dd>
-      </div>
-      <div>
-        <dt>Total</dt>
-        <dd>{{ value.totalQuantity }}</dd>
-      </div>
-    </dl>
+
+  @if (drawerFor(); as productId) {
+    <app-inventory-drawer [productId]="productId" (closed)="drawerFor.set(null)" (changed)="reload()" />
   }
-  <p class="hint">Stock adjustments are not supported by the backend yet.</p>
+  @if (dialog(); as d) {
+    <app-stock-adjust-dialog [row]="d.row" [type]="d.type" (saved)="onSaved()" (refreshed)="onRefreshed($event)" (closed)="dialog.set(null)" />
+  }
 </section>

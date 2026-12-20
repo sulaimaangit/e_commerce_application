@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { catchError, tap, throwError } from 'rxjs';
 import { ApiClient } from '../../core/services/api-client.service';
-import { Order, OrderItemInput, Page } from '../../core/models/api.models';
+import { CheckoutDetails, Order, OrderItemInput, Page } from '../../core/models/api.models';
 @Injectable({ providedIn: 'root' })
 export class OrderService {
   private readonly api = inject(ApiClient);
@@ -12,9 +12,9 @@ export class OrderService {
   get(id: number) {
     return this.api.get<Order>(`/orders/${id}`);
   }
-  create(items: OrderItemInput[]) {
+  create(items: OrderItemInput[], details: CheckoutDetails = {}) {
     const key = (this.idempotencyKey ??= crypto.randomUUID());
-    return this.api.post<Order>('/orders', { items }, { headers: { 'Idempotency-Key': key } }).pipe(
+    return this.api.post<Order>('/orders', { items, ...details }, { headers: { 'Idempotency-Key': key } }).pipe(
       tap(() => {
         this.idempotencyKey = null;
       }),

@@ -1,57 +1,146 @@
 <section class="container page">
   <span class="eyebrow">Operations</span>
-  <h1>Orders</h1>
-  @if (loading()) {
-    <p>Loading orders…</p>
-  } @else if (error()) {
-    <p class="error-text" role="alert">{{ error() }}</p>
-    <button class="button button-secondary" type="button" (click)="load(page())">Try again</button>
-  } @else if (!orders().length) {
-    <p>No orders yet.</p>
-  } @else {
-    @for (order of orders(); track order.id) {
-      <article class="surface order">
-        <div>
-          <strong>Order #{{ order.id }}</strong>
-          <small
-            >{{ order.createdAt | date: 'mediumDate' }} ·
-            {{ order.totalAmount | currency: 'INR' }}</small
-          >
-          <small class="status">Current status: {{ order.status }}</small>
-        </div>
-        <label>
-          Update status
-          <select
-            [value]="order.status"
-            (change)="update(order.id, $any($event.target).value)"
-            [disabled]="pending() !== null || !nextStatus(order.status)"
-          >
-            <option [value]="order.status">{{ order.status }}</option>
-            @if (nextStatus(order.status); as next) {
-              <option [value]="next">Move to {{ next }}</option>
-            }
-          </select>
-        </label>
-      </article>
+  <div class="head">
+    <h1>Orders</h1>
+    <span class="count" role="status">
+      @if (result(); as r) { {{ r.totalElements }} {{ r.totalElements === 1 ? 'order' : 'orders' }} }
+    </span>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Order status">
+    @for (tab of tabs(); track tab.label) {
+      <button
+        type="button"
+        role="tab"
+        [class.active]="query().status === tab.status"
+        [attr.aria-selected]="query().status === tab.status"
+        (click)="selectTab(tab.status)"
+      >
+        {{ tab.label }} @if (tab.count !== null) { <span class="pill">{{ tab.count }}</span> }
+      </button>
     }
-    <nav class="paging" aria-label="Order pages">
-      <button
-        class="button button-secondary"
-        type="button"
-        [disabled]="page() === 0"
-        (click)="load(page() - 1)"
-      >
-        Previous
-      </button>
-      <span>Page {{ page() + 1 }} of {{ pages() }}</span>
-      <button
-        class="button button-secondary"
-        type="button"
-        [disabled]="page() + 1 >= pages()"
-        (click)="load(page() + 1)"
-      >
-        Next
-      </button>
-    </nav>
+  </div>
+
+  <div class="surface filters">
+    <label class="wide">
+      <span>Search</span>
+      <input type="search" [formControl]="search" placeholder="Order number or customer email" />
+    </label>
+    <form class="filter-row" [formGroup]="filters" (ngSubmit)="applyFilters()">
+      <label>
+        <span>Payment method</span>
+        <select formControlName="paymentMethod" (change)="applyFilters()">
+          <option value="">Any method</option>
+          @for (method of methods; track method) {
+            <option [value]="method">{{ methodLabel[method] }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        <span>Payment status</span>
+        <select formControlName="paymentStatus" (change)="applyFilters()">
+          <option value="">Any status</option>
+          @for (status of payStatuses; track status) {
+            <option [value]="status">{{ payLabel[status] }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        <span>From</span>
+        <input type="date" formControlName="from" (change)="applyFilters()" />
+      </label>
+      <label>
+        <span>To</span>
+        <input type="date" formControlName="to" (change)="applyFilters()" />
+      </label>
+      @if (filtered()) {
+        <button class="button button-secondary clear" type="button" (click)="clearAll()">Clear filters</button>
+      }
+    </form>
+    @if (dateError()) {
+      <small class="error-text" role="alert">{{ dateError() }}</small>
+    }
+  </div>
+
+  @if (error()) {
+    <div class="empty">
+      <p class="error-text" role="alert">{{ error() }}</p>
+      <button class="button button-secondary" type="button" (click)="retry()">Try again</button>
+    </div>
+  } @else {
+    <div class="table-wrap" [attr.aria-busy]="loading()">
+      <table>
+        <caption class="sr-only">Orders</caption>
+        <thead>
+          <tr>
+            <th scope="col">Order</th>
+            <th scope="col" [attr.aria-sort]="ariaSort('created')">
+              <button type="button" class="sort" (click)="toggleSort('created')">
+                Date (IST) <span aria-hidden="true">{{ sort() === 'created_asc' ? '↑' : sort() === 'created_desc' ? '↓' : '↕' }}</span>
+              </button>
+            </th>
+            <th scope="col">Customer</th>
+            <th scope="col" class="num">Items</th>
+            <th scope="col" class="num" [attr.aria-sort]="ariaSort('total')">
+              <button type="button" class="sort" (click)="toggleSort('total')">
+                Total <span aria-hidden="true">{{ sort() === 'total_asc' ? '↑' : sort() === 'total_desc' ? '↓' : '↕' }}</span>
+              </button>
+            </th>
+            <th scope="col">Status</th>
+            <th scope="col">Method</th>
+            <th scope="col">Payment</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading() && !orders().length) {
+            @for (n of [1, 2, 3, 4, 5, 6]; track n) {
+              <tr class="skeleton" aria-hidden="true"><td colspan="8"><span></span></td></tr>
+            }
+          } @else {
+            @for (order of orders(); track order.id) {
+              <tr [class.stale]="loading()">
+                <td>
+                  <a [routerLink]="['/admin/orders', order.id]" class="order-link">{{ order.orderNumber }}</a>
+                  <app-copy-button [value]="order.orderNumber" label="order number" />
+                </td>
+                <td>{{ order.createdAt | date: dateTime : ist }}</td>
+                <td>
+                  <strong>{{ order.customerName || order.customerEmail }}</strong>
+                  @if (order.customerName) { <small>{{ order.customerEmail }}</small> }
+                </td>
+                <td class="num">{{ order.itemCount }}</td>
+                <td class="num">{{ order.totalAmount | currency: 'INR' }}</td>
+                <td><app-badge [tone]="statusTone(order.status)">{{ statusLabel[order.status] }}</app-badge></td>
+                <td><app-badge>{{ methodLabel[order.paymentMethod] }}</app-badge></td>
+                <td>
+                  <app-badge [tone]="payTone(order.paymentStatus)">{{
+                    order.paymentStatus ? payLabel[order.paymentStatus] : 'No payment'
+                  }}</app-badge>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+      @if (!loading() && !orders().length) {
+        <div class="empty">
+          <h2>No orders found</h2>
+          <p>{{ filtered() ? 'Try removing a filter or searching for something else.' : 'Orders will appear here as customers check out.' }}</p>
+          @if (filtered()) {
+            <button class="button button-secondary" type="button" (click)="clearAll()">Clear filters</button>
+          }
+        </div>
+      }
+    </div>
+
+    @if (result(); as r) {
+      @if (r.totalPages > 1) {
+        <nav class="paging" aria-label="Order pages">
+          <button class="button button-secondary" type="button" [disabled]="page() === 0" (click)="go(page() - 1)">Previous</button>
+          <span>Page {{ page() + 1 }} of {{ r.totalPages }}</span>
+          <button class="button button-secondary" type="button" [disabled]="page() + 1 >= r.totalPages" (click)="go(page() + 1)">Next</button>
+        </nav>
+      }
+    }
   }
 </section>

@@ -1,54 +1,205 @@
 .page {
-  padding-block: 3rem;
-  max-width: 48rem;
+  padding-block: 2.5rem;
+  max-width: 76rem;
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
 }
 .page h1 {
   font-size: 2.7rem;
   letter-spacing: -0.06em;
+  margin: 0.3rem 0 1rem;
 }
-.page > p {
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+}
+.card {
+  text-align: left;
+  padding: 0.9rem 1rem;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.card span {
+  display: block;
+  font-size: 0.78rem;
   color: var(--muted);
 }
-.lookup {
+.card strong {
+  font-size: 1.8rem;
+}
+.card.warn strong {
+  color: #8a5a00;
+}
+.card.bad strong {
+  color: #912323;
+}
+.card.on {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px rgba(39, 91, 67, 0.15);
+}
+.filters {
+  padding: 1rem;
+  margin-bottom: 1rem;
   display: grid;
   gap: 0.8rem;
-  padding: 1.2rem;
-  margin-top: 1.5rem;
 }
-.lookup label {
-  font-size: 0.85rem;
+.filters label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.8rem;
   font-weight: 700;
 }
-.lookup input {
-  min-height: 2.75rem;
+.filter-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.8rem;
+  align-items: end;
+}
+.filters input,
+.filters select {
+  min-height: 2.6rem;
   border: 1px solid var(--line);
-  border-radius: 0.55rem;
-  padding: 0.65rem;
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.6rem;
   background: #fff;
+  font-weight: 400;
 }
-.lookup button {
-  justify-self: start;
+.clear {
+  min-height: 2.6rem;
 }
-.result {
-  margin-top: 1rem;
-  padding: 1rem;
+.notice {
+  color: var(--brand);
+  font-weight: 700;
 }
-.result div {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.65rem 0;
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+th,
+td {
+  padding: 0.65rem 0.7rem;
+  text-align: left;
   border-bottom: 1px solid var(--line);
+  vertical-align: middle;
 }
-.result div:last-child {
-  border: 0;
+th {
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
 }
-dt {
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+tr.stale {
+  opacity: 0.55;
+}
+.num {
+  text-align: right;
+  white-space: nowrap;
+}
+td small {
+  display: block;
   color: var(--muted);
 }
-dd {
-  margin: 0;
-  font-weight: 700;
+.product {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 14rem;
 }
-.hint {
-  font-size: 0.82rem;
+.product img,
+.noimg {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.5rem;
+  object-fit: cover;
+  background: #eceee9;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex: none;
+}
+.name {
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  color: var(--brand);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.row-actions {
+  white-space: nowrap;
+}
+.link {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--brand);
+  background: none;
+  border: 0;
+  padding: 0.2rem 0.4rem;
+  cursor: pointer;
+}
+.link.danger {
+  color: var(--danger);
+}
+.skeleton td span {
+  display: block;
+  height: 1.1rem;
+  border-radius: 0.4rem;
+  background: linear-gradient(100deg, #e9ece6 20%, #f4f5f2 40%, #e9ece6 60%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+}
+.empty {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--muted);
+}
+.empty h2 {
+  color: var(--ink);
+}
+.paging {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1.2rem;
+  flex-wrap: wrap;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+@media (max-width: 520px) {
+  .cards {
+    grid-template-columns: 1fr;
+  }
+}
+@keyframes shimmer {
+  to {
+    background-position-x: -200%;
+  }
 }
