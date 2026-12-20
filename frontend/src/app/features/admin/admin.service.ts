@@ -20,6 +20,12 @@ export class AdminService {
   createProduct(input: ProductCreateRequest) {
     return this.api.post<Product>('/products', input);
   }
+  updateProduct(id: number, input: ProductCreateRequest) {
+    return this.api.put<Product>(`/products/${id}`, input);
+  }
+  deleteProduct(id: number) {
+    return this.api.delete<void>(`/products/${id}`);
+  }
   createCategory(input: CategoryCreateRequest) {
     return this.api.post<Category>('/categories', input);
   }

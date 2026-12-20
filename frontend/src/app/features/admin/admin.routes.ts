@@ -18,6 +18,13 @@ export const ADMIN_ROUTES: Routes = [
       ),
   },
   {
+    path: 'products/:id/edit',
+    loadComponent: () =>
+      import('./admin-product-form-page.component').then(
+        (page) => page.AdminProductFormPageComponent,
+      ),
+  },
+  {
     path: 'categories/new',
     loadComponent: () =>
       import('./admin-category-form-page.component').then(

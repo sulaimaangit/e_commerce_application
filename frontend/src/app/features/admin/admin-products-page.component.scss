@@ -55,3 +55,9 @@
     grid-column: 1 / -1;
   }
 }
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
