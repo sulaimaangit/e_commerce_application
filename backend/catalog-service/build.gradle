@@ -3,7 +3,6 @@ dependencies {
     implementation project(':event-contracts')
     implementation libs.spring.boot.kafka
     implementation libs.spring.boot.data.jpa
-    implementation libs.spring.boot.security
     implementation libs.spring.boot.oauth2.resource.server
     implementation libs.spring.boot.validation
     implementation libs.spring.boot.webmvc
@@ -13,7 +12,6 @@ dependencies {
     developmentOnly libs.springdoc.webmvc
     implementation libs.jjwt.api
     runtimeOnly libs.jjwt.impl
-    runtimeOnly libs.jjwt.jackson
     runtimeOnly libs.postgresql
     runtimeOnly libs.flyway.postgresql
     developmentOnly libs.h2
