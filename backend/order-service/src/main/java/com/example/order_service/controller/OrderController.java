@@ -44,9 +44,9 @@ public class OrderController {
             }
             log.warn("Order creation request received without an Idempotency-Key");
             return ResponseEntity.status(HttpStatus.CREATED)
-                    .body(OrderResponse.from(orderService.create(principal.getName(), request)));
+                    .body(OrderResponse.from(orderService.create(principal.getName(), customerName(principal), request)));
         }
-        var result = orderService.createIdempotent(principal.getName(), request, key);
+        var result = orderService.createIdempotent(principal.getName(), customerName(principal), request, key);
         return ResponseEntity.status(result.status()).body(result.body());
     }
 
@@ -71,6 +71,15 @@ public class OrderController {
     @PostMapping("/{id}/cancel")
     public OrderResponse cancel(Principal principal, @PathVariable Long id) {
         return OrderResponse.from(orderService.cancel(principal.getName(), id));
+    }
+
+    /** The display name from the access token, kept on the order so admins see who bought without another call. */
+    private static String customerName(Principal principal) {
+        if (principal instanceof org.springframework.security.authentication.AbstractAuthenticationToken token
+                && token.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt) {
+            return jwt.getClaimAsString("name");
+        }
+        return null;
     }
 
     private PageRequest pageRequest(int page, int size) {

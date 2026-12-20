@@ -104,7 +104,9 @@ class OrderServiceIntegrationTest {
         mockMvc.perform(get("/api/admin/orders"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].totalAmount").value(16.50))
-                .andExpect(jsonPath("$.content[0].items[0].productName").value("Book"));
+                .andExpect(jsonPath("$.content[0].itemCount").value(2))
+                .andExpect(jsonPath("$.content[0].customerEmail").exists())
+                .andExpect(jsonPath("$.statusCounts.PENDING").exists());
     }
 
     @Test
