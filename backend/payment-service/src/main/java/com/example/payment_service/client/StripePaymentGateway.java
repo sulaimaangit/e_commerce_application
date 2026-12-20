@@ -37,6 +37,7 @@ public class StripePaymentGateway implements PaymentGateway {
                 .body(form).retrieve().body(Map.class);
         return new GatewayIntent((String) response.get("id"), (String) response.get("client_secret"));
     }
+    @Override public String name() { return "stripe"; }
     @Override public String refund(String intentId, String key) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("payment_intent", intentId);

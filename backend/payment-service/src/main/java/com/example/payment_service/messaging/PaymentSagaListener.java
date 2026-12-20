@@ -60,7 +60,7 @@ public class PaymentSagaListener {
     private void createIntent(EventEnvelope envelope) {
         var event = EventPayloads.parse(envelope, SagaEvents.PaymentIntentRequested.class, mapper);
         processOnce(envelope, () -> paymentService.createSagaIntent(new PaymentCreateRequest(event.orderId(),
-                event.ownerEmail(), event.amount(), event.currency(), event.idempotencyKey())));
+                event.ownerEmail(), event.amount(), event.currency(), event.idempotencyKey(), event.paymentMethod())));
     }
 
     private void processOnce(EventEnvelope envelope, Runnable action) {

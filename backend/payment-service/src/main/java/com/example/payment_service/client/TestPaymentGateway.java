@@ -12,6 +12,7 @@ public class TestPaymentGateway implements PaymentGateway {
         return new GatewayIntent("pi_test_" + UUID.nameUUIDFromBytes(key.getBytes()).toString().replace("-", ""),
                 "pi_test_secret_" + UUID.nameUUIDFromBytes((key + "secret").getBytes()).toString().replace("-", ""));
     }
+    @Override public String name() { return "stub"; }
     @Override public String refund(String intentId, String key) { return "re_test_" + UUID.nameUUIDFromBytes(key.getBytes()).toString().replace("-", ""); }
     @Override public void cancel(String intentId, String key) { }
 }
