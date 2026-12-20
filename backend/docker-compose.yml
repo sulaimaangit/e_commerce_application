@@ -147,6 +147,19 @@ services:
       payment-service:
         condition: service_healthy
 
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:4200:80"
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *json-logging
+    depends_on:
+      gateway-service:
+        condition: service_healthy
+
   catalog-service:
     <<: *java-service
     ports:
