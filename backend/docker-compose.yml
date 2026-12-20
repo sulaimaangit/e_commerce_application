@@ -8,7 +8,7 @@ x-json-logging: &json-logging
 
 x-java-environment: &java-environment
   JAVA_TOOL_OPTIONS: >-
-    -XX:MaxRAMPercentage=65
+    -XX:MaxRAMPercentage=50
     -XX:+UseSerialGC
     -Xss512k
     -XX:MaxMetaspaceSize=128m
@@ -92,6 +92,7 @@ services:
     environment:
       <<: *java-environment
       SERVER_PORT: 8761
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-filelog},local
 
   auth-service:
     <<: *java-service
