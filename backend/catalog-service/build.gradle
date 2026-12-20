@@ -19,7 +19,10 @@ dependencies {
     testImplementation libs.spring.boot.data.jpa.test
     testImplementation libs.spring.boot.security.test
     testImplementation libs.spring.boot.validation.test
+    testImplementation libs.spring.boot.webmvc.test
     testImplementation libs.spring.kafka.test
+    testImplementation libs.testcontainers.junit
+    testImplementation libs.testcontainers.postgresql
     testRuntimeOnly libs.h2
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

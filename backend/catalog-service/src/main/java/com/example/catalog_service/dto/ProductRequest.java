@@ -12,7 +12,7 @@ public record ProductRequest(
         @Size(max = 1000) String description,
         @NotNull @DecimalMin("0.01") BigDecimal price,
         @NotNull @PositiveOrZero Integer stockQuantity,
-        @NotBlank @Size(max = 100) String brand,
-        @NotBlank @Size(max = 100) String category,
-        @Size(max = 100) String subCategory,
+        @NotNull Long brandId,
+        @NotNull Long categoryId,
+        Long subcategoryId,
         @Size(max = 1000) String imageUrl) { }

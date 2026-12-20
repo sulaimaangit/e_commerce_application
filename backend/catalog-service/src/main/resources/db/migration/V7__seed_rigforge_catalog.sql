@@ -1,0 +1,120 @@
+-- Idempotent seed data; every insert is skipped when the name or slug already exists.
+
+INSERT INTO categories (name, slug, display_order)
+SELECT v.name, COALESCE(NULLIF(trim(both '-' from lower(regexp_replace(v.name, '[^a-zA-Z0-9]+', '-', 'g'))), ''), 'item'), v.display_order
+FROM (VALUES
+    ('Processor (CPU)', 10),
+    ('Motherboard', 20),
+    ('Graphics Card (GPU)', 30),
+    ('RAM', 40),
+    ('Storage', 50),
+    ('Power Supply (PSU)', 60),
+    ('Cabinet (PC Case)', 70),
+    ('Cooling', 80),
+    ('Monitor', 90),
+    ('Keyboard', 100),
+    ('Mouse', 110),
+    ('Headset & Audio', 120),
+    ('Mouse Pad', 130),
+    ('Networking', 140),
+    ('Cables & Accessories', 150),
+    ('UPS', 160),
+    ('Prebuilt PCs', 170),
+    ('Uncategorised', 9999)
+) AS v(name, display_order)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO subcategories (category_id, name, slug, display_order)
+SELECT c.id, v.name, COALESCE(NULLIF(trim(both '-' from lower(regexp_replace(v.name, '[^a-zA-Z0-9]+', '-', 'g'))), ''), 'item'), v.display_order
+FROM (VALUES
+    ('Processor (CPU)', 'Intel', 10),
+    ('Processor (CPU)', 'AMD', 20),
+    ('Motherboard', 'Intel Socket', 10),
+    ('Motherboard', 'AMD Socket', 20),
+    ('Graphics Card (GPU)', 'NVIDIA', 10),
+    ('Graphics Card (GPU)', 'AMD', 20),
+    ('Graphics Card (GPU)', 'Intel', 30),
+    ('RAM', 'Desktop DDR4', 10),
+    ('RAM', 'Desktop DDR5', 20),
+    ('RAM', 'Laptop SO-DIMM', 30),
+    ('Storage', 'NVMe SSD', 10),
+    ('Storage', 'SATA SSD', 20),
+    ('Storage', 'Hard Drive (HDD)', 30),
+    ('Storage', 'External Storage', 40),
+    ('Cooling', 'Air Cooler', 10),
+    ('Cooling', 'Liquid Cooler (AIO)', 20),
+    ('Cooling', 'Case Fans', 30),
+    ('Cooling', 'Thermal Paste', 40),
+    ('Monitor', 'Gaming', 10),
+    ('Monitor', 'Professional / Office', 20),
+    ('Keyboard', 'Mechanical', 10),
+    ('Keyboard', 'Membrane', 20),
+    ('Headset & Audio', 'Headsets', 10),
+    ('Headset & Audio', 'Speakers', 20),
+    ('Headset & Audio', 'Microphones', 30),
+    ('Networking', 'Wi-Fi Cards', 10),
+    ('Networking', 'Routers', 20),
+    ('Networking', 'Network Adapters', 30),
+    ('Prebuilt PCs', 'Gaming', 10),
+    ('Prebuilt PCs', 'Workstation', 20)
+) AS v(category_name, name, display_order)
+JOIN categories c ON lower(c.name) = lower(v.category_name)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO brands (name, slug)
+SELECT v.name, COALESCE(NULLIF(trim(both '-' from lower(regexp_replace(v.name, '[^a-zA-Z0-9]+', '-', 'g'))), ''), 'item')
+FROM (VALUES
+    ('Intel'),
+    ('AMD'),
+    ('NVIDIA'),
+    ('ASUS'),
+    ('MSI'),
+    ('Gigabyte'),
+    ('ASRock'),
+    ('Zotac'),
+    ('Galax'),
+    ('Sapphire'),
+    ('PowerColor'),
+    ('Inno3D'),
+    ('Corsair'),
+    ('G.Skill'),
+    ('Kingston'),
+    ('Crucial'),
+    ('XPG'),
+    ('TeamGroup'),
+    ('Samsung'),
+    ('WD'),
+    ('Seagate'),
+    ('Cooler Master'),
+    ('Seasonic'),
+    ('Deepcool'),
+    ('Antec'),
+    ('Lian Li'),
+    ('NZXT'),
+    ('Ant Esports'),
+    ('Noctua'),
+    ('Arctic'),
+    ('LG'),
+    ('BenQ'),
+    ('Acer'),
+    ('Dell'),
+    ('Logitech'),
+    ('Razer'),
+    ('HyperX'),
+    ('Cosmic Byte'),
+    ('Redragon'),
+    ('SteelSeries'),
+    ('boAt'),
+    ('Fifine'),
+    ('TP-Link'),
+    ('D-Link'),
+    ('Netgear'),
+    ('Cable Matters'),
+    ('APC'),
+    ('Luminous'),
+    ('Zebronics'),
+    ('HP'),
+    ('RigForge'),
+    ('Unbranded')
+) AS v(name)
+ON CONFLICT DO NOTHING;
