@@ -1,0 +1,120 @@
+openapi: 3.1.0
+info:
+  title: RigForge Admin Orders and Inventory API
+  version: 1.0.0
+  description: >
+    Admin-only (ROLE_ADMIN) order and inventory management. Errors use the shared contract in
+    error-responses.yaml. Dates are ISO instants; the web UI shows them in Asia/Kolkata. Inventory writes carry the
+    row's "version" so concurrent edits fail with 409 instead of overwriting each other.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearer: []
+paths:
+  /api/admin/orders:
+    get:
+      summary: Search orders
+      description: "Returns one page plus statusCounts that ignore the status filter (for the status tabs)."
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [PENDING, CONFIRMED, PACKED, SHIPPED, DELIVERED, CANCELLED] } }
+        - { name: paymentMethod, in: query, schema: { type: string, enum: [CARD, UPI, CASH_ON_DELIVERY, NET_BANKING, UNKNOWN] } }
+        - { name: paymentStatus, in: query, schema: { type: string, enum: [REQUIRES_PAYMENT, SUCCEEDED, FAILED, CANCELED, REFUNDED] } }
+        - { name: from, in: query, description: "yyyy-MM-dd, inclusive, Asia/Kolkata", schema: { type: string, format: date } }
+        - { name: to, in: query, description: "yyyy-MM-dd, inclusive, Asia/Kolkata", schema: { type: string, format: date } }
+        - { name: q, in: query, description: "Order number (RF-000123, rf123, #123, 123), or customer email or name", schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [created_desc, created_asc, total_desc, total_asc], default: created_desc } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200': { description: Orders }
+        '400': { description: Unknown filter value }
+  /api/admin/orders/{id}:
+    get:
+      summary: One composed order view
+      description: >
+        Customer, shipping address, items (product image, brand and category looked up from the catalog, with the
+        stored name as fallback), totals, payment panel (from data this service already holds), status timeline,
+        the allowed next statuses and whether the order can be cancelled.
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Order detail }, '404': { description: Not found } }
+  /api/admin/orders/{id}/status:
+    patch:
+      summary: Move an order to its next status
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Updated }, '409': { description: Not an allowed transition } }
+  /api/admin/orders/{id}/cancel:
+    post:
+      summary: Cancel a PENDING or CONFIRMED order
+      description: Releases reserved stock (or returns sold stock) and refunds a payment already taken.
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Cancelled }, '409': { description: Order can no longer be cancelled } }
+  /api/admin/inventory:
+    get:
+      summary: List inventory
+      description: "onHand = available + reserved. status: OUT_OF_STOCK when available is 0, LOW_STOCK at or below the product's threshold."
+      parameters:
+        - { name: q, in: query, description: "Product name or SKU, case-insensitive partial match", schema: { type: string } }
+        - { name: brandId, in: query, schema: { type: integer } }
+        - { name: categoryId, in: query, schema: { type: integer } }
+        - { name: subcategoryId, in: query, schema: { type: integer } }
+        - { name: status, in: query, schema: { type: string, enum: [IN_STOCK, LOW_STOCK, OUT_OF_STOCK] } }
+        - { name: sort, in: query, schema: { type: string, enum: [name_asc, name_desc, available_asc, available_desc, updated_desc, updated_asc], default: name_asc } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses: { '200': { description: Page of products plus a summary (total, low stock, out of stock) } }
+  /api/admin/inventory/export:
+    get:
+      summary: CSV of the filtered list (up to 10,000 rows)
+      description: Same filters as the list. Cells that start with = + - or @ are prefixed with a quote so spreadsheets do not run them.
+      responses: { '200': { description: text/csv } }
+  /api/admin/inventory/{productId}:
+    get:
+      summary: Stock and movement history
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: integer } }
+        - { name: movements, in: query, description: "Newest N movements (default 100, max 500)", schema: { type: integer } }
+      responses: { '200': { description: Stock row and movements }, '404': { description: Not found } }
+  /api/admin/inventory/{productId}/adjustments:
+    post:
+      summary: Restock, correct the count, or write off
+      description: >
+        RESTOCK adds quantity, WRITE_OFF removes it, ADJUSTMENT sets on-hand to quantity. A reason is required.
+        On-hand can never go below the reserved quantity (422). expectedVersion must equal the current version (409
+        otherwise). Publishes InventoryAdjusted on ecommerce.inventory.events.
+      parameters: [{ name: productId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, quantity, reason, expectedVersion]
+              properties:
+                type: { type: string, enum: [RESTOCK, ADJUSTMENT, WRITE_OFF] }
+                quantity: { type: integer, minimum: 0 }
+                reason: { type: string, maxLength: 60 }
+                note: { type: string, maxLength: 300 }
+                expectedVersion: { type: integer }
+      responses:
+        '201': { description: Applied; returns the refreshed stock and history }
+        '400': { description: Missing reason, bad quantity or unknown type }
+        '409': { description: Changed by someone else or by an order since it was read }
+        '422': { description: Would take on-hand below the reserved quantity }
+  /api/admin/inventory/{productId}/threshold:
+    patch:
+      summary: Set the low-stock threshold (default 5)
+      parameters: [{ name: productId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lowStockThreshold]
+              properties:
+                lowStockThreshold: { type: integer, minimum: 0 }
+                expectedVersion: { type: integer }
+      responses: { '200': { description: Updated stock row } }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
