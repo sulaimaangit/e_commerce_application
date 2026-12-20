@@ -1,0 +1,189 @@
+<section class="container page">
+  <a class="back" routerLink="/admin/orders">← Orders</a>
+
+  @if (loading() && !order()) {
+    <div class="skeleton-block" aria-busy="true" aria-label="Loading order"></div>
+  } @else if (error() && !order()) {
+    <div class="empty">
+      <p class="error-text" role="alert">{{ error() }}</p>
+      <button class="button button-secondary" type="button" (click)="load()">Try again</button>
+    </div>
+  } @else if (order(); as o) {
+    <header class="top">
+      <div>
+        <span class="eyebrow">Order</span>
+        <h1>
+          {{ o.orderNumber }}
+          <app-copy-button [value]="o.orderNumber" label="order number" />
+        </h1>
+        <p class="meta">
+          Placed {{ o.createdAt | date: dateTime : ist }} IST ·
+          <app-badge [tone]="statusTone(o.status)">{{ statusLabel[o.status] }}</app-badge>
+        </p>
+      </div>
+      <div class="actions">
+        @for (next of o.allowedTransitions; track next) {
+          <button class="button" type="button" [disabled]="busy()" (click)="ask({ kind: 'status', to: next })">
+            Mark as {{ statusLabel[next] }}
+          </button>
+        }
+        @if (o.canCancel) {
+          <button class="button button-secondary danger" type="button" [disabled]="busy()" (click)="ask({ kind: 'cancel' })">
+            Cancel order
+          </button>
+        }
+      </div>
+    </header>
+
+    @if (pending(); as action) {
+      <div class="surface confirm" role="alertdialog" aria-label="Confirm change">
+        <p>{{ describe(action) }}</p>
+        <div class="buttons">
+          <button class="button" type="button" [disabled]="busy()" (click)="confirm()">
+            {{ busy() ? 'Working…' : action.kind === 'cancel' ? 'Yes, cancel order' : 'Yes, confirm' }}
+          </button>
+          <button class="button button-secondary" type="button" [disabled]="busy()" (click)="dismiss()">Back</button>
+        </div>
+      </div>
+    }
+    @if (actionError()) {
+      <p class="error-text" role="alert">{{ actionError() }}</p>
+    }
+    @if (notice()) {
+      <p class="notice" role="status">{{ notice() }}</p>
+    }
+
+    <div class="grid">
+      <section class="surface card" aria-labelledby="customer-h">
+        <h2 id="customer-h">Customer</h2>
+        <p>
+          <strong>{{ o.customer.name || 'Name not recorded' }}</strong><br />
+          {{ o.customer.email }} <app-copy-button [value]="o.customer.email" label="customer email" />
+        </p>
+      </section>
+
+      <section class="surface card" aria-labelledby="ship-h">
+        <h2 id="ship-h">Shipping address</h2>
+        @if (addressLines(o).length) {
+          <address>
+            @for (line of addressLines(o); track $index) { {{ line }}<br /> }
+          </address>
+        } @else {
+          <p class="muted">No delivery address was recorded for this order.</p>
+        }
+      </section>
+
+      <section class="surface card payment" aria-labelledby="pay-h">
+        <h2 id="pay-h">Payment</h2>
+        @if (!o.payment.available) {
+          <p class="muted" role="status">{{ o.payment.message || 'Payment information unavailable' }}</p>
+          <dl>
+            <div><dt>Method</dt><dd><app-badge>{{ methodLabel[o.payment.method] }}</app-badge></dd></div>
+          </dl>
+        } @else {
+          <dl>
+            <div><dt>Method</dt><dd><app-badge>{{ methodLabel[o.payment.method] }}</app-badge></dd></div>
+            <div>
+              <dt>Status</dt>
+              <dd>
+                <app-badge [tone]="payTone(o.payment.status)">{{ o.payment.status ? payLabel[o.payment.status] : '—' }}</app-badge>
+              </dd>
+            </div>
+            <div><dt>Provider</dt><dd>{{ o.payment.provider || '—' }}</dd></div>
+            @if (o.payment.reference) {
+              <div>
+                <dt>Reference</dt>
+                <dd><code>{{ o.payment.reference }}</code> <app-copy-button [value]="o.payment.reference" label="payment reference" /></dd>
+              </div>
+            }
+            @if (o.payment.paymentId) {
+              <div>
+                <dt>Payment ID</dt>
+                <dd>{{ o.payment.paymentId }} <app-copy-button [value]="'' + o.payment.paymentId" label="payment ID" /></dd>
+              </div>
+            }
+            <div>
+              <dt>Paid at</dt>
+              <dd>{{ o.payment.paidAt ? (o.payment.paidAt | date: dateTime : ist) + ' IST' : '—' }}</dd>
+            </div>
+            <div>
+              <dt>Refund</dt>
+              <dd>
+                @if (o.payment.refundStatus === 'REFUNDED') {
+                  {{ o.payment.refundAmount | currency: 'INR' }}
+                  @if (o.payment.refundedAt) { on {{ o.payment.refundedAt | date: dateTime : ist }} IST }
+                } @else {
+                  None
+                }
+              </dd>
+            </div>
+          </dl>
+        }
+      </section>
+    </div>
+
+    <section class="surface card" aria-labelledby="items-h">
+      <h2 id="items-h">Items</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Product</th>
+              <th scope="col">Category</th>
+              <th scope="col" class="num">Unit price</th>
+              <th scope="col" class="num">Qty</th>
+              <th scope="col" class="num">Line total</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of o.items; track item.productId) {
+              <tr>
+                <td>
+                  <div class="product">
+                    @if (item.imageUrl) {
+                      <img [src]="item.imageUrl" [alt]="item.name" width="48" height="48" loading="lazy" />
+                    } @else {
+                      <span class="noimg" aria-hidden="true">▢</span>
+                    }
+                    <div>
+                      <strong>{{ item.name }}</strong>
+                      <small>{{ item.brand || 'Brand unavailable' }}</small>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  {{ item.category || '—' }}
+                  @if (item.subcategory) { <small>{{ item.subcategory }}</small> }
+                </td>
+                <td class="num">{{ item.unitPrice | currency: 'INR' }}</td>
+                <td class="num">{{ item.quantity }}</td>
+                <td class="num">{{ item.lineTotal | currency: 'INR' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <dl class="totals">
+        <div><dt>Subtotal</dt><dd>{{ o.totals.subtotal | currency: 'INR' }}</dd></div>
+        <div><dt>Discounts</dt><dd>{{ o.totals.discount | currency: 'INR' }}</dd></div>
+        <div><dt>Tax</dt><dd>{{ o.totals.tax | currency: 'INR' }}</dd></div>
+        <div><dt>Shipping</dt><dd>{{ o.totals.shipping | currency: 'INR' }}</dd></div>
+        <div class="grand"><dt>Grand total</dt><dd>{{ o.totals.grandTotal | currency: 'INR' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="surface card" aria-labelledby="timeline-h">
+      <h2 id="timeline-h">Status timeline</h2>
+      <ol class="timeline">
+        @for (entry of o.timeline; track $index) {
+          <li>
+            <app-badge [tone]="statusTone(entry.to)">{{ statusLabel[entry.to] }}</app-badge>
+            <span class="when">{{ entry.at | date: dateTime : ist }} IST</span>
+            <span class="by">by {{ entry.by }}</span>
+            @if (entry.note) { <small>{{ entry.note }}</small> }
+          </li>
+        }
+      </ol>
+    </section>
+  }
+</section>

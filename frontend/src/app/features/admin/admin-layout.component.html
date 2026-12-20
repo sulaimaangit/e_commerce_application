@@ -2,10 +2,16 @@
   <aside>
     <span class="eyebrow">Workspace</span>
     <nav aria-label="Admin navigation">
-      <a routerLink="/admin">Overview</a><a routerLink="/admin/products">Products</a
-      ><a routerLink="/admin/catalog">Catalog setup</a
-      ><a routerLink="/admin/inventory">Inventory</a><a routerLink="/admin/orders">Orders</a
-      ><a routerLink="/admin/users">Users</a><a routerLink="/admin/sales">Sales</a>
+      <a routerLink="/admin" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Overview</a>
+      <span class="group" aria-hidden="true">Operations</span>
+      <a routerLink="/admin/orders" routerLinkActive="active">Orders</a>
+      <a routerLink="/admin/inventory" routerLinkActive="active">Inventory</a>
+      <span class="group" aria-hidden="true">Catalog</span>
+      <a routerLink="/admin/products" routerLinkActive="active">Products</a>
+      <a routerLink="/admin/catalog" routerLinkActive="active">Catalog setup</a>
+      <span class="group" aria-hidden="true">Insights</span>
+      <a routerLink="/admin/users" routerLinkActive="active">Users</a>
+      <a routerLink="/admin/sales" routerLinkActive="active">Sales</a>
     </nav>
   </aside>
   <div class="content"><router-outlet /></div>
