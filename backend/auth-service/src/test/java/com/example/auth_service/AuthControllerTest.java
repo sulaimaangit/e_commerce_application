@@ -21,7 +21,7 @@ class AuthControllerTest {
         AuthResponse tokens = new AuthResponse(1L, "Test User", "user@example.com", "access", "refresh");
         when(authService.login(any(LoginRequest.class))).thenReturn(tokens);
 
-        var response = new AuthController(authService, false, false, 604_800_000)
+        var response = new AuthController(authService, false, false, 604_800_000, null, "")
                 .login(new LoginRequest("user@example.com", "password"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);

@@ -118,6 +118,27 @@ To disable file logging in Compose, set `SPRING_PROFILES_ACTIVE=` in `backend/.e
 
 The default payment provider is a local test stub. It returns an intent and client secret but does not complete payment by itself. To use Stripe test mode, set `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY=sk_test_...`, and `STRIPE_WEBHOOK_SECRET=whsec_...`. Run `stripe listen --forward-to localhost:8080/api/payments/webhooks/stripe` and use the printed webhook signing secret. The client must confirm the returned PaymentIntent using Stripe.js or another Stripe test client; Stripe then sends the signed webhook. Card details are never sent to or stored by this backend.
 
+## Sign in with Google
+
+Customers can sign in or register with **Continue with Google** on the login and register pages. The browser gets a Google ID token; our own auth-service verifies it on the server (Google's signing keys, our client id as audience, Google as issuer, not expired, and a **verified** email) and then issues the same access token and refresh cookie as a password login. Only the public **client id** is used: there is no client secret anywhere.
+
+Rules the backend enforces:
+
+- A new Google user is always an ordinary customer (`ROLE_USER`). Google can never create or enter an administrator account: an admin must sign in with their password.
+- If a password account with the same **verified** email already exists, Google is linked to it instead of creating a duplicate.
+- A Google-only account (no password yet) that tries the password form is told to use Google or set a password in its account settings.
+- Deactivated accounts cannot sign in either way.
+
+### Create the OAuth client (once per environment)
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and pick or create a project.
+2. **APIs & Services → OAuth consent screen**: choose *External*, fill in the app name (RigForge) and your support email, and add the scopes `openid`, `email` and `profile` (these are the defaults). While the app is in *Testing*, add your Google accounts under *Test users*.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID**, application type **Web application**.
+4. Under **Authorised JavaScript origins** add `http://localhost:4200` for local use, and later your production origin, for example `https://shop.your-domain.example`. No redirect URIs are needed.
+5. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`) into `backend/.env` as `GOOGLE_CLIENT_ID=...` and restart the stack: `docker compose up -d auth-service`.
+
+The frontend learns the client id from `GET /api/auth/config`, so nothing needs rebuilding. If `GOOGLE_CLIENT_ID` is empty the button is simply not shown. Never commit real values: `.env` is git-ignored, and `.env.example` only documents the variable.
+
 ## API quick start
 
 The complete request set is in [backend/postman/e-commerce.postman_collection.json](backend/postman/e-commerce.postman_collection.json). Import it into Postman and use its collection variables. Requests go through the gateway at port 8080.

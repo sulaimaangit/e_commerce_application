@@ -4,6 +4,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Version;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
@@ -27,14 +30,48 @@ public class UserAuth {
     @Column(nullable = false, unique=true)
     private String email;
 
-    @Column(nullable = false)
+    /** BCrypt hash; null for Google-only accounts until they set a password. Never returned by any API. */
+    @Column
     private String password;
 
     @Column(nullable = false)
     private String role = "ROLE_USER";
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auth_provider", nullable = false, length = 10)
+    private AuthProvider authProvider = AuthProvider.LOCAL;
+
+    /** Google's stable account id ("sub"). Internal only: never returned by any API. */
+    @Column(name = "google_subject", length = 64)
+    private String googleSubject;
+
+    @Column(name = "avatar_url", length = 1000)
+    private String avatarUrl;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private AccountStatus status = AccountStatus.ACTIVE;
+
+    @Column(name = "deactivated_at")
+    private Instant deactivatedAt;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
+
+    /** Optimistic lock: concurrent edits of the same account fail instead of overwriting each other. */
+    @Version
+    private Long version;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
+
+    public boolean isActive() {
+        return status == AccountStatus.ACTIVE;
+    }
+
+    public boolean hasPassword() {
+        return password != null && !password.isBlank();
+    }
 
     @PrePersist
     void prePersist() {

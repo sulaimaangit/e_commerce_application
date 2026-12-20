@@ -8,6 +8,10 @@ import com.example.auth_service.dto.AuthResponse;
 import com.example.auth_service.dto.LoginRequest;
 import com.example.auth_service.dto.RegisterRequest;
 import com.example.auth_service.dto.UserResponse;
+import com.example.auth_service.entity.AuthProvider;
+import com.example.auth_service.security.GoogleIdTokenVerifier;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import com.example.auth_service.entity.RefreshTokenSession;
 import com.example.auth_service.entity.RefreshTokenStatus;
 import com.example.auth_service.entity.UserAuth;
@@ -33,16 +37,22 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthServiceImpl implements AuthService {
+    static final String DEACTIVATED_MESSAGE = "This account has been deactivated";
+    static final String GOOGLE_ONLY_MESSAGE = "This account was created with Google. Use Continue with Google, "
+            + "or set a password from your account settings.";
 
-    private final AuthRepo authRepo;
+private final AuthRepo authRepo;
     private final RefreshTokenSessionRepo refreshTokens;
     private final RefreshTokenRevocationService refreshTokenRevocationService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final GoogleIdTokenVerifier googleVerifier;
+
     @Autowired
     public AuthServiceImpl(AuthRepo authRepo, RefreshTokenSessionRepo refreshTokens,
             RefreshTokenRevocationService refreshTokenRevocationService,
-            PasswordEncoder passwordEncoder, JwtService jwtService) {
+            PasswordEncoder passwordEncoder, JwtService jwtService, GoogleIdTokenVerifier googleVerifier) {
+        this.googleVerifier = googleVerifier;
         this.authRepo = authRepo;
         this.refreshTokens = refreshTokens;
         this.refreshTokenRevocationService = refreshTokenRevocationService;
@@ -63,6 +73,7 @@ public class AuthServiceImpl implements AuthService {
         user.setEmail(email);
         user.setPassword(passwordEncoder.encode(request.password()));
 
+        user.setLastLoginAt(Instant.now());
         UserAuth savedUser = authRepo.save(user);
         return toAuthResponse(savedUser, UUID.randomUUID());
     }
@@ -73,12 +84,71 @@ public class AuthServiceImpl implements AuthService {
         String email = normalizeEmail(request.email());
         UserAuth user = authRepo.findByEmail(email)
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
-
+        if (!user.hasPassword()) {
+            // A Google-only account: there is no password to check, so say how to get in.
+            if (!user.isActive()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, DEACTIVATED_MESSAGE);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, GOOGLE_ONLY_MESSAGE);
+        }
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw new BadCredentialsException("Invalid email or password");
         }
-
+        if (!user.isActive()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, DEACTIVATED_MESSAGE);
+        }
+        user.setLastLoginAt(Instant.now());
         return toAuthResponse(user, UUID.randomUUID());
+    }
+
+    @Override
+    @Transactional
+    public AuthResponse loginWithGoogle(String idToken) {
+        GoogleIdTokenVerifier.GoogleIdentity identity = googleVerifier.verify(idToken);
+        UserAuth user = authRepo.findByGoogleSubject(identity.subject()).orElse(null);
+        if (user == null) {
+            user = authRepo.findByEmail(identity.email()).orElse(null);
+            if (user != null) {
+                if ("ROLE_ADMIN".equals(user.getRole())) {
+                    // Whoever controls a Google address must never be able to enter an admin account through it.
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                            "Administrator accounts must sign in with their password");
+                }
+                if (user.getGoogleSubject() != null && !user.getGoogleSubject().equals(identity.subject())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "This email is already linked to a different Google account");
+                }
+                // The Google email is verified and matches this account's email: link instead of duplicating.
+                user.setGoogleSubject(identity.subject());
+                if (user.getAvatarUrl() == null) user.setAvatarUrl(safeAvatar(identity.pictureUrl()));
+            } else {
+                user = new UserAuth();
+                user.setName(displayName(identity));
+                user.setEmail(identity.email());
+                user.setPassword(null);
+                user.setRole("ROLE_USER"); // Google can only ever create ordinary customers
+                user.setAuthProvider(AuthProvider.GOOGLE);
+                user.setGoogleSubject(identity.subject());
+                user.setAvatarUrl(safeAvatar(identity.pictureUrl()));
+            }
+        } else if ("ROLE_ADMIN".equals(user.getRole())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator accounts must sign in with their password");
+        }
+        if (!user.isActive()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, DEACTIVATED_MESSAGE);
+        }
+        user.setLastLoginAt(Instant.now());
+        user = authRepo.save(user);
+        return toAuthResponse(user, UUID.randomUUID());
+    }
+
+    private String displayName(GoogleIdTokenVerifier.GoogleIdentity identity) {
+        String name = identity.name() == null ? "" : identity.name().trim();
+        if (name.length() < 2) name = identity.email().substring(0, identity.email().indexOf('@'));
+        return name.length() > 100 ? name.substring(0, 100) : name;
+    }
+
+    /** Only https image links are kept; anything else is dropped rather than stored. */
+    private String safeAvatar(String url) {
+        return url != null && url.startsWith("https://") && url.length() <= 1000 && url.indexOf(' ') < 0 ? url : null;
     }
 
     @Override
@@ -118,6 +188,11 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
         if (!user.getEmail().equalsIgnoreCase(claims.subject())) {
             throw new BadCredentialsException("Invalid refresh token");
+        }
+        if (!user.isActive()) {
+            // Not revoked here: this transaction holds a lock on the session row, and deactivation already
+            // revoked every session when it happened. The refresh is simply refused.
+            throw new BadCredentialsException("Invalid or expired refresh token");
         }
 
         session.setStatus(RefreshTokenStatus.ROTATED);
@@ -161,7 +236,7 @@ public class AuthServiceImpl implements AuthService {
         session.setExpiresAt(claims.expiresAt());
         refreshTokens.save(session);
         return new AuthResponse(user.getId(), user.getName(), user.getEmail(),
-                jwtService.generateAccessToken(user), refreshToken);
+                jwtService.generateAccessToken(user, familyId), refreshToken);
     }
 
     private String hashRefreshToken(String refreshToken) {

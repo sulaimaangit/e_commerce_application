@@ -41,6 +41,14 @@ export class AuthService {
       { withCredentials: true },
     );
   }
+  /** Signs in with a Google ID token; the response is the same as a password login. */
+  google(idToken: string) {
+    return this.api.post<AuthResult>('/auth/google', { idToken }, { withCredentials: true });
+  }
+  /** Which sign-in options this deployment offers. */
+  config() {
+    return this.api.get<{ googleEnabled: boolean; googleClientId: string }>('/auth/config');
+  }
   me() {
     return this.api.get<AuthResult>('/auth/me');
   }
