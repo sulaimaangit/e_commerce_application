@@ -4,15 +4,21 @@ import {
   ApplicationConfig,
   DEFAULT_CURRENCY_CODE,
   LOCALE_ID,
+  inject,
+  provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
 } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { catchError, of, tap } from 'rxjs';
 import { routes } from './app.routes';
 import { authTokenInterceptor } from './core/interceptors/auth-token.interceptor';
 import { apiErrorInterceptor } from './core/interceptors/error-handler.interceptor';
 import { getCacheInterceptor } from './core/interceptors/get-cache.interceptor';
+import { AuthService } from './features/auth/auth.service';
+import { AuthState } from './core/services/auth-state.service';
+import { ToastService } from './core/services/toast.service';
 
 registerLocaleData(localeEnIn);
 
@@ -21,6 +27,20 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideZonelessChangeDetection(),
     provideRouter(routes),
+    provideAppInitializer(() => {
+      const authService = inject(AuthService);
+      const authState = inject(AuthState);
+      const toast = inject(ToastService);
+      return authService.refresh().pipe(
+        tap((result) => authState.setSession(result)),
+        catchError((error: unknown) => {
+          if (errorStatus(error) !== 401) {
+            toast.show(errorMessage(error) ?? 'Unable to restore your session.');
+          }
+          return of(null);
+        }),
+      );
+    }),
     { provide: LOCALE_ID, useValue: 'en-IN' },
     { provide: DEFAULT_CURRENCY_CODE, useValue: 'INR' },
     { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: '+0530' } },
@@ -29,3 +49,15 @@ export const appConfig: ApplicationConfig = {
     ),
   ],
 };
+
+function errorStatus(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null || !('status' in error)) return undefined;
+  const status = (error as { status?: unknown }).status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+function errorMessage(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('message' in error)) return undefined;
+  const message = (error as { message?: unknown }).message;
+  return typeof message === 'string' ? message : undefined;
+}

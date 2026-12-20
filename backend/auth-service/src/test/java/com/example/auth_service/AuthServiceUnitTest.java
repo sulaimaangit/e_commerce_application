@@ -8,9 +8,14 @@ import static org.mockito.Mockito.when;
 import com.example.auth_service.dto.AuthResponse;
 import com.example.auth_service.dto.RegisterRequest;
 import com.example.auth_service.entity.UserAuth;
+import com.example.auth_service.repository.RefreshTokenSessionRepo;
 import com.example.auth_service.repository.AuthRepo;
 import com.example.auth_service.security.JwtService;
+import com.example.auth_service.security.JwtService.RefreshTokenClaims;
+import com.example.auth_service.service.RefreshTokenRevocationService;
 import com.example.auth_service.service.serviceImpl.AuthServiceImpl;
+import java.time.Instant;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -22,6 +27,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 class AuthServiceUnitTest {
 
     @Mock AuthRepo authRepo;
+    @Mock RefreshTokenSessionRepo refreshTokens;
+    @Mock RefreshTokenRevocationService refreshTokenRevocationService;
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtService;
     @InjectMocks AuthServiceImpl authService;
@@ -36,7 +43,9 @@ class AuthServiceUnitTest {
             return user;
         });
         when(jwtService.generateAccessToken(any(UserAuth.class))).thenReturn("access-token");
-        when(jwtService.generateRefreshToken(any(UserAuth.class))).thenReturn("refresh-token");
+        when(jwtService.generateRefreshToken(any(UserAuth.class), any(UUID.class))).thenReturn("refresh-token");
+        when(jwtService.extractRefreshClaims("refresh-token")).thenReturn(new RefreshTokenClaims(
+                "user@example.com", UUID.randomUUID(), Instant.now().plusSeconds(600), false));
 
         AuthResponse response = authService.register(new RegisterRequest(
                 "  Test User  ", " User@Example.com ", "StrongPass123"));

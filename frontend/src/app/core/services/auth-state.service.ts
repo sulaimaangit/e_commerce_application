@@ -8,7 +8,7 @@ export class AuthState {
     name: string;
     email: string;
     token: string;
-    refreshToken: string;
+    refreshToken?: string;
     role: string | null;
   } | null>(null);
   readonly user = this.userState.asReadonly();

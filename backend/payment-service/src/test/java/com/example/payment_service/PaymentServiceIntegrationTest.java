@@ -18,9 +18,9 @@ import com.example.payment_service.client.PaymentGateway;
 import com.example.payment_service.dto.PaymentCreateRequest;
 import com.example.payment_service.repository.PaymentRepository;
 import com.example.payment_service.repository.PaymentWebhookEventRepository;
+import com.example.payment_service.outbox.OutboxEventRepository;
 import com.example.payment_service.service.PaymentService;
 import com.example.payment_service.service.StripeWebhookVerifier;
-import com.example.ecommerce.events.EventPublisher;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -45,7 +45,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(properties = {"eureka.client.enabled=false", "spring.kafka.listener.auto-startup=false",
-        "spring.kafka.admin.auto-create=false"})
+        "spring.kafka.admin.auto-create=false", "app.outbox.enabled=false"})
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 class PaymentServiceIntegrationTest {
@@ -58,15 +58,14 @@ class PaymentServiceIntegrationTest {
     }
     @TestConfiguration static class Mocks {
         @Bean @Primary PaymentGateway gateway() { return mock(PaymentGateway.class); }
-        @Bean(name = "mockEventPublisher") @Primary EventPublisher events() { return mock(EventPublisher.class); }
         @Bean @Primary StripeWebhookVerifier webhookVerifier() { return mock(StripeWebhookVerifier.class); }
     }
     @Autowired MockMvc mvc;
     @Autowired PaymentGateway gateway;
-    @Autowired EventPublisher events;
     @Autowired PaymentService paymentService;
     @Autowired PaymentRepository payments;
     @Autowired PaymentWebhookEventRepository webhookEvents;
+    @Autowired OutboxEventRepository outboxEvents;
 
     @Test @WithMockUser(username = "payment-service", roles = "ADMIN")
     void createsPaymentIntentAndPersistsIt() throws Exception {
@@ -166,7 +165,7 @@ class PaymentServiceIntegrationTest {
                 .thenReturn(new GatewayIntent("pi_test_82", "secret_82"));
         var intent = paymentService.createIntent(new PaymentCreateRequest(82L, "buyer@example.com",
                 new BigDecimal("25.00"), "INR", "order-82-attempt-1"));
-        clearInvocations(events);
+        long outboxCount = outboxEvents.count();
         String eventId = "evt_" + UUID.randomUUID();
         String payload = """
                 {"id":"%s","type":"payment_intent.succeeded","data":{"object":{"id":"pi_test_82"}}}
@@ -177,7 +176,9 @@ class PaymentServiceIntegrationTest {
         mvc.perform(post("/api/payments/webhooks/stripe").contentType(MediaType.APPLICATION_JSON).content(payload))
                 .andExpect(status().isOk());
 
-        verify(events, times(1)).publish(any(), any(), any());
+        assertThat(outboxEvents.count()).isEqualTo(outboxCount + 1);
+        assertThat(outboxEvents.findAll().stream()
+                .filter(event -> event.getEventType().equals("PaymentSucceeded"))).hasSize(1);
         assertThat(webhookEvents.existsById(eventId)).isTrue();
         assertThat(payments.findById(intent.id()).orElseThrow().getStatus().name()).isEqualTo("SUCCEEDED");
     }

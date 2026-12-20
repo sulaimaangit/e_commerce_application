@@ -14,6 +14,8 @@ public interface AuthService {
 
     AuthResponse refresh(String refreshToken);
 
+    void logout(String refreshToken);
+
     AuthResponse currentUser(String email);
 
     List<UserResponse> allUsers(int page, int size);

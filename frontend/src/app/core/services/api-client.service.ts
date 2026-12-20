@@ -12,8 +12,12 @@ export class ApiClient {
     for (const [key, value] of Object.entries(params ?? {})) query = query.set(key, value);
     return this.http.get<T>(`${this.base}${path}`, { params: query });
   }
-  post<T>(path: string, body: unknown): Observable<T> {
-    return this.http.post<T>(`${this.base}${path}`, body);
+  post<T>(
+    path: string,
+    body: unknown,
+    options: { withCredentials?: boolean; headers?: Record<string, string> } = {},
+  ): Observable<T> {
+    return this.http.post<T>(`${this.base}${path}`, body, options);
   }
   put<T>(path: string, body: unknown): Observable<T> {
     return this.http.put<T>(`${this.base}${path}`, body);

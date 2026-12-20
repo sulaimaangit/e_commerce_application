@@ -67,18 +67,26 @@ docker compose down -v
 
 ## Development configuration
 
-Compose credentials are read from the root `.env` file; it is ignored by Git. `.env.example` contains placeholders only. When reusing an initialized database volume, keep `POSTGRES_USER` and `POSTGRES_PASSWORD` aligned with its existing database role: the PostgreSQL image does not rotate credentials on an existing volume. Set a strong PostgreSQL password, a base64-encoded JWT signing key of at least 48 bytes, and a strong bootstrap-admin password before starting a fresh stack:
+Compose credentials are read from `backend/.env`; it is ignored by Git. Start with `Copy-Item backend/.env.example backend/.env` on Windows or `cp backend/.env.example backend/.env` on Linux/macOS, then replace the fake values. When reusing an initialized database volume, keep `POSTGRES_USER` and `POSTGRES_PASSWORD` aligned with its existing database role: the PostgreSQL image does not rotate credentials on an existing volume. Set a strong PostgreSQL password, a base64-encoded JWT signing key of at least 48 bytes, and a strong bootstrap-admin password before starting a fresh stack:
 
 ```dotenv
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=<strong-database-password>
 JWT_SECRET=<base64-encoded-secret-of-at-least-48-bytes>
+JWT_EXPIRATION_MS=900000
+JWT_REFRESH_EXPIRATION_MS=604800000
+AUTH_REFRESH_COOKIE_ENABLED=true
+AUTH_REFRESH_COOKIE_SECURE=false
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=<strong-admin-password>
+SPRING_PROFILES_ACTIVE=filelog
+APP_LOG_DIR=/logs
+CORS_ORIGINS=http://localhost:3000,http://localhost:5173
+IDEMPOTENCY_REQUIRED=false
 PAYMENT_PROVIDER=stub
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
-IDEMPOTENCY_REQUIRED=false
+WEBHOOK_TOLERANCE_SECONDS=300
 ```
 
 Normal registration creates a `ROLE_USER`; it cannot create an admin.
@@ -95,7 +103,7 @@ $env:APP_LOG_DIR = "logs"
 
 The service writes `<spring.application.name>-dd-MM-yyyy-log.txt` under `APP_LOG_DIR` (default `logs`). A restart on the same day appends to that day's file; a running service rolls to a new date-named file at midnight. File history is limited to 14 days and 300 MB per service. Docker Compose enables this by default and stores files in the named `logs-data` volume mounted at `/logs`; each image creates that directory as the non-root service user before Docker initializes the named volume from it. A named volume avoids host bind-mount UID/GID differences, and the shared volume holds separate filenames for each service. Docker console logs remain available through `docker compose logs` and are capped at 10 MB per file, with three files retained.
 
-To disable file logging in Compose, set `SPRING_PROFILES_ACTIVE=` in `.env`; console output remains enabled. To enable it locally, include `filelog` in `SPRING_PROFILES_ACTIVE` and set `APP_LOG_DIR` to a writable directory. All Java services use `Asia/Kolkata` as their JVM timezone for date-based log filenames and timestamps.
+To disable file logging in Compose, set `SPRING_PROFILES_ACTIVE=` in `backend/.env`; console output remains enabled. To enable it locally, include `filelog` in `SPRING_PROFILES_ACTIVE` and set `APP_LOG_DIR` to a writable directory. All Java services use `Asia/Kolkata` as their JVM timezone for date-based log filenames and timestamps.
 
 The default payment provider is a local test stub. It returns an intent and client secret but does not complete payment by itself. To use Stripe test mode, set `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY=sk_test_...`, and `STRIPE_WEBHOOK_SECRET=whsec_...`. Run `stripe listen --forward-to localhost:8080/api/payments/webhooks/stripe` and use the printed webhook signing secret. The client must confirm the returned PaymentIntent using Stripe.js or another Stripe test client; Stripe then sends the signed webhook. Card details are never sent to or stored by this backend.
 
@@ -105,6 +113,8 @@ The complete request set is in [backend/postman/e-commerce.postman_collection.js
 
 All services and the gateway return errors using the shared [OpenAPI error contract](backend/openapi/error-responses.yaml): timestamp, HTTP status, stable code, safe message, path, trace ID, and a `fieldErrors` array. Internal details for 5xx responses are logged with the trace ID and are not returned to clients.
 
+Login and registration return a 15-minute access token in the response body and set a seven-day refresh token as an HttpOnly, SameSite=Strict cookie scoped to `/api/auth`. `AUTH_REFRESH_COOKIE_SECURE=true` enables Secure cookies for HTTPS deployments; it defaults off for local HTTP. Refresh requests use the cookie and must include `X-Requested-With: XMLHttpRequest`; each successful refresh rotates the token, and reuse revokes its token family. Logout revokes the current refresh token and clears the cookie. Set `AUTH_REFRESH_COOKIE_ENABLED=false` to temporarily restore the legacy body-token transport.
+
 Order creation (`POST /api/orders`) and payment-intent creation (`POST /api/payments/internal/intents`) accept a UUID `Idempotency-Key` header. The default `IDEMPOTENCY_REQUIRED=false` accepts missing keys temporarily and logs a warning; set it to `true` to reject requests without a key. A repeated key with the same user, endpoint, and request replays the stored status and response without repeating side effects. Reusing the key with a different request returns 422 (`IDEMPOTENCY_KEY_REUSED`); a concurrent duplicate returns 409 with `Retry-After: 1`. Keys and response snapshots expire after 24 hours, with expired rows removed daily at 02:00 Asia/Kolkata. Stripe webhook event IDs are claimed atomically with payment updates so concurrent delivery is processed once.
 
 The user, category, and sales list endpoints accept optional `page` (default `0`) and `size` (default `100`, maximum `100`) query parameters. Responses remain JSON arrays; request later pages by incrementing `page`.
@@ -112,14 +122,14 @@ The user, category, and sales list endpoints accept optional `page` (default `0`
 The gateway applies a local fixed-window limit of 10 login requests and 20 checkout requests per minute per remote IP. This is intentionally local to the single gateway instance; deployments behind a reverse proxy must configure trusted client-address forwarding or move rate limiting to that trusted edge.
 
 1. Run **Auth → Register buyer**. It creates a new buyer email and stores the access token. Normal registration creates `ROLE_USER`.
-2. Set the Postman `adminEmail` and `adminPassword` variables to `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`, then run **Auth → Login admin** to store the admin token.
+2. Set the Postman `adminEmail` and `adminPassword` variables to `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `backend/.env`, then run **Auth → Login admin** to store the admin token.
 3. Run **Catalog → Create category (admin)**, then **Catalog → Create product (admin)**. The catalog service creates its inventory stock row in the same database transaction.
 4. Call **Inventory → Get stock (buyer)** to verify the stock record exists immediately.
 5. Run **Cart → Add item** and **Orders → Create order**. The collection supplies a UUID `Idempotency-Key`; the optional **Replay create order** request reuses the key and body to verify the original response is replayed. Clear `orderIdempotencyKey` before creating a different order. Cart data is persisted in PostgreSQL. The client sends product IDs and quantities only. The backend looks up current prices from catalog-service and returns the order as `PENDING` while inventory reservation and payment work continue.
 6. Poll **Orders → Get order**. With the Stripe test provider, confirm the payment intent in a payment client; the signed webhook drives the order to `CONFIRMED`. With the default stub, an intent is created but no success webhook is generated.
 7. Admin can use **Orders → Update order status** for the supported progression `CONFIRMED → PACKED → SHIPPED → DELIVERED`. Order status changes trigger an asynchronous in-process development email log. Admin sales reports are available at `GET /api/sales`.
 
-The Postman collection also includes profile/address, cart, product search, order cancellation, payment lookup, sales, notification capabilities, and health requests. Run requests manually in the workflow order above rather than running every collection item as one sequence: order cancellation and the admin shipment progression are alternative paths, and shipment requires a confirmed payment. The refresh token is stored after registration/login; the refresh request returns a new pair.
+The Postman collection also includes profile/address, cart, product search, order cancellation, payment lookup, sales, notification capabilities, and health requests. Run requests manually in the workflow order above rather than running every collection item as one sequence: order cancellation and the admin shipment progression are alternative paths, and shipment requires a confirmed payment. Postman stores the HttpOnly refresh cookie in its cookie jar; the refresh request updates the access token variable without exposing the refresh token in JSON.
 
 ## Useful URLs
 
@@ -180,12 +190,37 @@ docker build -t ecommerce-ui:local ./frontend
 
 The container serves the SPA, enables gzip and hashed asset caching, and proxies `/api/` to the Compose service name `gateway-service:8080`. Run it on the same Docker network as the backend Compose stack for API access. The backend Compose file is unchanged.
 
+## PostgreSQL backups and restore
+
+Keep the Compose PostgreSQL service running, then create custom-format dumps of `Users`, `Catalog`, `Orders`, and `Payments`:
+
+```sh
+bash scripts/backup-postgres.sh
+```
+
+Backups are written to `backups/postgres/` with Asia/Kolkata timestamps and restricted file permissions. The script keeps the newest seven dumps per database and reads Compose credentials from `backend/.env`; it does not print credentials. Protect this directory as sensitive customer data and encrypt backups before copying them off-host.
+
+Restore a dump only into a new, empty database name; the script refuses an existing target and never drops or overwrites a database:
+
+```sh
+bash scripts/restore-postgres.sh backups/postgres/Catalog-YYYYMMDD-HHMMSS.dump scratch_restore_catalog
+```
+
+Schedule a daily backup for 03:00 Asia/Kolkata by placing this in the crontab:
+
+```cron
+CRON_TZ=Asia/Kolkata
+0 3 * * * cd /path/to/e_commerce_application && /bin/bash scripts/backup-postgres.sh >> /var/log/ecommerce-postgres-backup.log 2>&1
+```
+
 ## Event flow
 
 - Product creation initializes stock locally in the same database transaction.
-- Order placement/edit publishes order events; inventory reserves stock and responds on Kafka.
-- A successful payment webhook publishes `PaymentSucceeded`; order confirms, inventory commits, the local cart is cleared in the order transaction, and an asynchronous in-process listener logs the status notification.
-- Failed payment cancels the order and releases reserved stock. Cancellation and edits trigger release/cancel/refund actions as applicable.
+- Order placement/edit records an order event in the order database's transactional outbox; inventory reservation and its result event are committed together in the catalog database.
+- Payment intent creation and payment webhook status changes record their resulting events in the payment database's outbox. Order status changes and their events are committed together.
+- Outbox publishers poll small batches every 1.5 seconds, publish to the existing topics with the aggregate key, retry failures with bounded exponential backoff, and retain published rows for three days. Delivery is at least once; consumers use event-ID deduplication and idempotent state transitions.
+- A successful payment webhook results in `PaymentSucceeded`; order confirms, the local cart is cleared in the order transaction, and an asynchronous in-process listener logs the status notification.
+- Order cancellation triggers payment cancellation/refund. Catalog currently does not consume `OrderCancelled` to release reserved inventory; this remains a known gap.
 - Admin status updates publish `OrderStatusChanged` for external consumers; an in-process listener logs a development email addressed to the order owner.
 
-The low-volume Kafka clients cap each producer buffer at 16 MiB, each consumer fetch at 10 MiB, and each poll at 50 records; producer sends still wait for broker acknowledgement. These limits bound client-side buffering during bursts, but do not change the Kafka broker heap limit or guarantee lower steady-state memory use. The Saga uses at-least-once Kafka delivery, idempotent state transitions, retries, and dead-letter topics. It does not use a transactional outbox yet, so a process crash between a database commit and event publication remains a delivery risk.
+Outbox publishers process at most 10 rows per batch and poll every 1.5 seconds by default. Kafka delivery is at least once; duplicate delivery is guarded by processed-event records and existing idempotent state checks. Failed sends use bounded exponential backoff, and published rows are deleted after three days. No new dependency or service container is required.

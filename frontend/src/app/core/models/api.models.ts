@@ -26,7 +26,7 @@ export interface AuthResult {
   name: string;
   email: string;
   token: string;
-  refreshToken: string;
+  refreshToken?: string;
 }
 export interface RegisterPayload {
   name: string;

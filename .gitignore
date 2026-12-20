@@ -48,6 +48,7 @@ Thumbs.db
 backend/.gradle/
 backend/**/build/
 backend/logs/
+backups/
 
 # Angular frontend generated files
 node_modules/

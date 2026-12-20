@@ -12,9 +12,9 @@ import com.example.payment_service.idempotency.IdempotencyCoordinator;
 import com.example.payment_service.idempotency.IdempotencyResponse;
 import com.example.payment_service.repository.PaymentRepository;
 import com.example.payment_service.repository.PaymentWebhookEventRepository;
-import com.example.ecommerce.events.EventPublisher;
 import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
+import com.example.payment_service.outbox.OutboxEventWriter;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
@@ -33,7 +33,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository payments;
     private final PaymentWebhookEventRepository webhookEvents;
     private final PaymentGateway gateway;
-    private final EventPublisher events;
+    private final OutboxEventWriter outboxEvents;
     private final StripeWebhookVerifier verifier;
     private final ObjectMapper objectMapper;
     private final IdempotencyCoordinator idempotencyCoordinator;
@@ -41,19 +41,47 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public PaymentResponse createIntent(PaymentCreateRequest request) {
-        Payment existing = payments.findByIdempotencyKey(request.idempotencyKey()).orElse(null);
-        if (existing != null) {
-            if (!Objects.equals(existing.getOrderId(), request.orderId())
-                    || !existing.getAmount().equals(request.amount())
-                    || !existing.getOwnerEmail().equalsIgnoreCase(request.ownerEmail())
-                    || !existing.getCurrency().equals(request.currency())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Idempotency key was already used with different payment details");
-            }
-            return PaymentResponse.from(existing);
-        }
+        Payment existing = findExistingIntent(request);
+        if (existing != null) return PaymentResponse.from(existing);
         GatewayIntent intent = gateway.createIntent(request.orderId(), request.amount(), request.currency(),
                 request.idempotencyKey());
+        return saveIntent(request, intent);
+    }
+
+    @Override
+    @Transactional
+    public void createSagaIntent(PaymentCreateRequest request) {
+        Payment existing = findExistingIntent(request);
+        if (existing != null) {
+            publishIntentCreated(PaymentResponse.from(existing), request.idempotencyKey());
+            return;
+        }
+        GatewayIntent intent;
+        try {
+            intent = gateway.createIntent(request.orderId(), request.amount(), request.currency(),
+                    request.idempotencyKey());
+        } catch (RuntimeException exception) {
+            outboxEvents.publish(EventTopics.PAYMENT_EVENTS, request.orderId(),
+                    new SagaEvents.PaymentIntentFailed(request.orderId(), "Payment intent creation failed"));
+            return;
+        }
+        publishIntentCreated(saveIntent(request, intent), request.idempotencyKey());
+    }
+
+    private Payment findExistingIntent(PaymentCreateRequest request) {
+        Payment existing = payments.findByIdempotencyKey(request.idempotencyKey()).orElse(null);
+        if (existing != null
+                && (!Objects.equals(existing.getOrderId(), request.orderId())
+                        || !existing.getAmount().equals(request.amount())
+                        || !existing.getOwnerEmail().equalsIgnoreCase(request.ownerEmail())
+                        || !existing.getCurrency().equals(request.currency()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Idempotency key was already used with different payment details");
+        }
+        return existing;
+    }
+
+    private PaymentResponse saveIntent(PaymentCreateRequest request, GatewayIntent intent) {
         Payment payment = new Payment();
         payment.setOrderId(request.orderId());
         payment.setOwnerEmail(request.ownerEmail().toLowerCase());
@@ -174,12 +202,18 @@ public class PaymentServiceImpl implements PaymentService {
             } else if (payment.getStatus() == PaymentStatus.REQUIRES_PAYMENT) {
                 payment.setStatus(target);
                 payments.save(payment);
-                if (succeeded) events.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
+                if (succeeded) outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
                         new SagaEvents.PaymentSucceeded(payment.getOrderId(), payment.getId(), payment.getOwnerEmail()));
-                else events.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
+                else outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
                         new SagaEvents.PaymentFailed(payment.getOrderId(), payment.getId()));
             }
         }
+    }
+
+    private void publishIntentCreated(PaymentResponse payment, String idempotencyKey) {
+        outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.orderId(),
+                new SagaEvents.PaymentIntentCreated(payment.orderId(), payment.id(), idempotencyKey,
+                        payment.gatewayIntentId(), payment.clientSecret()));
     }
 
     private String writeResponse(PaymentResponse response) {

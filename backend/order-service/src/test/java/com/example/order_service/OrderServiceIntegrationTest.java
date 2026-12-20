@@ -16,7 +16,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
-import com.example.ecommerce.events.EventPublisher;
+import com.example.order_service.outbox.OutboxEvent;
+import com.example.order_service.outbox.OutboxEventRepository;
 import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -42,7 +43,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(properties = {"eureka.client.enabled=false", "spring.kafka.listener.auto-startup=false",
-        "spring.kafka.admin.auto-create=false"})
+        "spring.kafka.admin.auto-create=false", "app.outbox.enabled=false"})
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 class OrderServiceIntegrationTest {
@@ -61,19 +62,18 @@ class OrderServiceIntegrationTest {
     static class ClientMocks {
         @Bean(name = "mockProductCatalogClient") @Primary
         ProductCatalogClient productCatalogClient() { return mock(ProductCatalogClient.class); }
-        @Bean(name = "mockEventPublisher") @Primary
-        EventPublisher eventPublisher() { return mock(EventPublisher.class); }
     }
 
     @Autowired MockMvc mockMvc;
     @Autowired ProductCatalogClient productCatalogClient;
-    @Autowired EventPublisher eventPublisher;
+    @Autowired OutboxEventRepository outboxEvents;
 
     @Test
     @WithMockUser(username = "buyer@example.com")
     void orderIsStoredWithCatalogPriceAndInventoryIsReserved() throws Exception {
         when(productCatalogClient.findById(77L)).thenReturn(new ProductDetails(77L, "Book", "Description",
                 new BigDecimal("8.25"), 10, "Publisher", "Books", "Fiction", null));
+        long outboxCount = outboxEvents.count();
         String request = """
                 {"items":[{"productId":77,"quantity":2}]}
                 """;
@@ -82,6 +82,11 @@ class OrderServiceIntegrationTest {
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.totalAmount").value(16.50))
                 .andExpect(jsonPath("$.items[0].unitPrice").value(8.25));
+        assertThat(outboxEvents.count()).isEqualTo(outboxCount + 1);
+        OutboxEvent event = outboxEvents.findAll().stream()
+                .max(java.util.Comparator.comparing(OutboxEvent::getId)).orElseThrow();
+        assertThat(event.getTopic()).isEqualTo("ecommerce.order.events");
+        assertThat(event.getEventType()).isEqualTo("OrderPlaced");
     }
 
     @Test
@@ -106,7 +111,8 @@ class OrderServiceIntegrationTest {
     void duplicateOrderRequestReplaysStoredResponseWithoutPublishingAgain() throws Exception {
         when(productCatalogClient.findById(77L)).thenReturn(new ProductDetails(77L, "Book", "Description",
                 new BigDecimal("8.25"), 10, "Publisher", "Books", "Fiction", null));
-        clearInvocations(eventPublisher, productCatalogClient);
+        clearInvocations(productCatalogClient);
+        long outboxCount = outboxEvents.count();
         UUID key = UUID.randomUUID();
         String request = """
                 {"items":[{"productId":77,"quantity":2}]}
@@ -120,7 +126,7 @@ class OrderServiceIntegrationTest {
         assertThat(repeated.getResponse().getContentAsString())
                 .isEqualTo(first.getResponse().getContentAsString());
         verify(productCatalogClient, times(1)).findById(77L);
-        verify(eventPublisher, times(1)).publish(any(), any(), any());
+        assertThat(outboxEvents.count()).isEqualTo(outboxCount + 1);
     }
 
     @Test

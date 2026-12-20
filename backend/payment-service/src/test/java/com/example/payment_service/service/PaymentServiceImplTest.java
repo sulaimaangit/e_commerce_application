@@ -2,16 +2,19 @@ package com.example.payment_service.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.payment_service.client.GatewayIntent;
 import com.example.payment_service.client.PaymentGateway;
-import com.example.ecommerce.events.EventPublisher;
 import com.example.payment_service.dto.PaymentCreateRequest;
 import com.example.payment_service.entity.Payment;
 import com.example.payment_service.entity.PaymentStatus;
+import com.example.payment_service.outbox.OutboxEventWriter;
+import com.example.ecommerce.events.EventTopics;
+import com.example.ecommerce.events.SagaEvents;
 import com.example.payment_service.repository.PaymentRepository;
 import com.example.payment_service.repository.PaymentWebhookEventRepository;
 import java.math.BigDecimal;
@@ -27,7 +30,7 @@ class PaymentServiceImplTest {
     @Mock PaymentRepository payments;
     @Mock PaymentWebhookEventRepository webhookEvents;
     @Mock PaymentGateway gateway;
-    @Mock EventPublisher eventPublisher;
+    @Mock OutboxEventWriter outboxEvents;
     @Mock StripeWebhookVerifier verifier;
     @InjectMocks PaymentServiceImpl service;
 
@@ -52,6 +55,38 @@ class PaymentServiceImplTest {
         when(payments.findByIdempotencyKey(request.idempotencyKey())).thenReturn(Optional.of(existing));
         assertThat(service.createIntent(request).gatewayIntentId()).isEqualTo("pi_test_15");
         verify(gateway).createIntent(15L, request.amount(), "INR", request.idempotencyKey());
-        verify(eventPublisher, never()).publish(any(), any(), any());
+        verify(outboxEvents, never()).publish(any(), any(), any());
+    }
+
+    @Test
+    void sagaIntentQueuesCreatedEventWithThePersistedPayment() {
+        PaymentCreateRequest request = new PaymentCreateRequest(16L, "buyer@example.com",
+                new BigDecimal("14.00"), "INR", "order-16-attempt-1");
+        when(payments.findByIdempotencyKey(request.idempotencyKey())).thenReturn(Optional.empty());
+        when(gateway.createIntent(16L, request.amount(), "INR", request.idempotencyKey()))
+                .thenReturn(new GatewayIntent("pi_test_16", "secret_16"));
+        when(payments.save(any(Payment.class))).thenAnswer(call -> {
+            Payment payment = call.getArgument(0);
+            payment.setId(116L);
+            return payment;
+        });
+
+        service.createSagaIntent(request);
+
+        verify(outboxEvents).publish(eq(EventTopics.PAYMENT_EVENTS), eq(16L), any(SagaEvents.PaymentIntentCreated.class));
+    }
+
+    @Test
+    void failedSagaIntentQueuesFailureEventForRetryingOrder() {
+        PaymentCreateRequest request = new PaymentCreateRequest(17L, "buyer@example.com",
+                new BigDecimal("15.00"), "INR", "order-17-attempt-1");
+        when(payments.findByIdempotencyKey(request.idempotencyKey())).thenReturn(Optional.empty());
+        when(gateway.createIntent(17L, request.amount(), "INR", request.idempotencyKey()))
+                .thenThrow(new IllegalStateException("gateway unavailable"));
+
+        service.createSagaIntent(request);
+
+        verify(outboxEvents).publish(eq(EventTopics.PAYMENT_EVENTS), eq(17L), any(SagaEvents.PaymentIntentFailed.class));
+        verify(payments, never()).save(any(Payment.class));
     }
 }

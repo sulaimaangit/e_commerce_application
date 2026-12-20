@@ -2,13 +2,16 @@ package com.example.auth_service.security;
 
 import com.example.auth_service.entity.UserAuth;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
@@ -33,30 +36,60 @@ public class JwtService {
         return generateToken(user, "access", accessExpirationMillis);
     }
 
-    public String generateRefreshToken(UserAuth user) {
-        return generateToken(user, "refresh", refreshExpirationMillis);
+    public String generateRefreshToken(UserAuth user, UUID familyId) {
+        return generateToken(user, "refresh", refreshExpirationMillis, familyId);
     }
 
     private String generateToken(UserAuth user, String tokenType, long expirationMillis) {
+        return generateToken(user, tokenType, expirationMillis, null);
+    }
+
+    private String generateToken(UserAuth user, String tokenType, long expirationMillis, UUID familyId) {
         Instant now = Instant.now();
-        return Jwts.builder()
+        var token = Jwts.builder()
                 .subject(user.getEmail())
                 .claim("userId", user.getId())
                 .claim("name", user.getName())
                 .claim("role", user.getRole())
                 .claim("tokenType", tokenType)
+                .id(UUID.randomUUID().toString())
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plusMillis(expirationMillis)))
-                .signWith(signingKey)
-                .compact();
+                .expiration(Date.from(now.plusMillis(expirationMillis)));
+        if (familyId != null) {
+            token.claim("familyId", familyId.toString());
+        }
+        return token.signWith(signingKey).compact();
     }
 
-    public String extractRefreshUsername(String token) {
-        Claims claims = extractAllClaims(token);
+    public RefreshTokenClaims extractRefreshClaims(String token) {
+        if (token == null || token.isBlank()) {
+            throw new BadCredentialsException("A refresh token is required");
+        }
+
+        Claims claims;
+        boolean expired = false;
+        try {
+            claims = extractAllClaims(token);
+        } catch (ExpiredJwtException exception) {
+            claims = exception.getClaims();
+            expired = true;
+        }
         if (!"refresh".equals(claims.get("tokenType", String.class))) {
             throw new BadCredentialsException("A refresh token is required");
         }
-        return claims.getSubject();
+        try {
+            Date expiration = claims.getExpiration();
+            String familyId = claims.get("familyId", String.class);
+            if (expiration == null || claims.getSubject() == null) {
+                throw new IllegalArgumentException();
+            }
+            Instant expiresAt = expiration.toInstant();
+            return new RefreshTokenClaims(claims.getSubject(),
+                    familyId == null ? null : UUID.fromString(familyId), expiresAt,
+                    expired || !expiresAt.isAfter(Instant.now()));
+        } catch (IllegalArgumentException exception) {
+            throw new BadCredentialsException("Invalid refresh token", exception);
+        }
     }
 
     public Claims extractAccessClaims(String token) {
@@ -74,4 +107,6 @@ public class JwtService {
     private Claims extractAllClaims(String token) {
         return Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token).getPayload();
     }
+
+    public record RefreshTokenClaims(String subject, UUID familyId, Instant expiresAt, boolean expired) { }
 }

@@ -10,7 +10,11 @@ import com.example.catalog_service.entity.Inventory;
 import com.example.catalog_service.entity.Product;
 import com.example.catalog_service.repository.CategoryRepository;
 import com.example.catalog_service.repository.InventoryRepository;
+import com.example.catalog_service.repository.ProcessedEventRepository;
 import com.example.catalog_service.repository.ProductRepository;
+import com.example.catalog_service.outbox.OutboxEventWriter;
+import com.example.ecommerce.events.EventTopics;
+import com.example.ecommerce.events.SagaEvents;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -28,6 +32,8 @@ public class CatalogService {
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final InventoryRepository inventoryRepository;
+    private final ProcessedEventRepository processedEvents;
+    private final OutboxEventWriter outboxEvents;
 
     @Transactional
     public CategoryResponse createCategory(CategoryRequest request) {
@@ -95,6 +101,26 @@ public class CatalogService {
             inventory.setReservedQuantity(inventory.getReservedQuantity() + quantity);
         }
         return true;
+    }
+
+    @Transactional
+    public void reserveAndPublish(String eventId, Long orderId, List<SagaEvents.LineItem> items) {
+        if (processedEvents.markIfNew(eventId) == 0) return;
+
+        boolean reserved;
+        String reason = "Insufficient stock";
+        try {
+            reserved = reserve(items);
+        } catch (ResponseStatusException exception) {
+            reserved = false;
+            reason = exception.getReason() == null ? "Product inventory unavailable" : exception.getReason();
+        }
+        if (reserved) {
+            outboxEvents.publish(EventTopics.INVENTORY_EVENTS, orderId, new SagaEvents.InventoryReserved(orderId));
+        } else {
+            outboxEvents.publish(EventTopics.INVENTORY_EVENTS, orderId,
+                    new SagaEvents.InventoryReservationFailed(orderId, reason));
+        }
     }
 
     private Inventory inventory(Long productId) {

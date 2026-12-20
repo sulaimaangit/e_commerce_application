@@ -55,7 +55,7 @@ spring:
               '[/**]':
                 allowedOrigins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
                 allowedMethods: [GET,POST,PUT,PATCH,DELETE,OPTIONS]
-                allowedHeaders: [Authorization,Content-Type]
+                allowedHeaders: [Authorization,Content-Type,X-Requested-With]
                 allowCredentials: true
 eureka:
   client:

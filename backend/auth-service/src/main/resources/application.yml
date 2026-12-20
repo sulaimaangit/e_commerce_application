@@ -37,8 +37,12 @@ eureka:
 app:
   jwt:
     secret: ${JWT_SECRET:VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
-    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+    expiration-ms: ${JWT_EXPIRATION_MS:900000}
     refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+  auth:
+    refresh-cookie:
+      enabled: ${AUTH_REFRESH_COOKIE_ENABLED:true}
+      secure: ${AUTH_REFRESH_COOKIE_SECURE:false}
   bootstrap-admin:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}

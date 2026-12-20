@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "E-commerce Microservices API",
-    "description": "API smoke collection. Requests use the API Gateway. All services return errors as {timestamp,status,code,message,path,traceId,fieldErrors}; see backend/openapi/error-responses.yaml. 5xx responses are generic and include a traceId for server-side logs. Authentication, profiles, and addresses are handled by auth-service; products and inventory by catalog-service; cart, orders, sales, and notifications by order-service. Order, inventory, and payment Saga events remain asynchronous through Kafka. Set adminEmail and adminPassword from the root .env before using Login admin.",
+    "description": "API smoke collection. Requests use the API Gateway. All services return errors as {timestamp,status,code,message,path,traceId,fieldErrors}; see backend/openapi/error-responses.yaml. 5xx responses are generic and include a traceId for server-side logs. Authentication, profiles, and addresses are handled by auth-service; products and inventory by catalog-service; cart, orders, sales, and notifications by order-service. Order, inventory, and payment Saga events remain asynchronous through Kafka. Set adminEmail and adminPassword from backend/.env before using Login admin.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -12,7 +12,6 @@
     { "key": "adminPassword", "value": "set-from-env" },
     { "key": "token", "value": "" },
     { "key": "adminToken", "value": "" },
-    { "key": "refreshToken", "value": "" },
     { "key": "productId", "value": "1" },
     { "key": "orderId", "value": "1" },
     { "key": "orderIdempotencyKey", "value": "" },
@@ -105,7 +104,7 @@
           "name": "Register buyer",
           "event": [
             { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["if (!pm.collectionVariables.get('userEmail')) {", "  pm.collectionVariables.set('userEmail', `buyer-${Date.now()}@example.com`);", "}"] } },
-            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created buyer', () => pm.response.to.have.status(201));", "const body = pm.response.json();", "pm.collectionVariables.set('token', body.token);", "pm.collectionVariables.set('refreshToken', body.refreshToken);"] } }
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created buyer', () => pm.response.to.have.status(201));", "const body = pm.response.json();", "pm.collectionVariables.set('token', body.token);", "pm.test('refresh token is only an HttpOnly cookie', () => {", "  pm.expect(body).not.to.have.property('refreshToken');", "  const cookie = pm.response.headers.get('Set-Cookie');", "  pm.expect(cookie).to.include('HttpOnly').and.to.include('SameSite=Strict').and.to.include('Path=/api/auth');", "});"] } }
           ],
           "request": {
             "method": "POST",
@@ -116,12 +115,25 @@
         },
         {
           "name": "Login buyer",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('login succeeded', () => pm.response.to.have.status(200));", "const body = pm.response.json();", "pm.collectionVariables.set('token', body.token);", "pm.collectionVariables.set('refreshToken', body.refreshToken);"] } }],
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('login succeeded', () => pm.response.to.have.status(200));", "const body = pm.response.json();", "pm.collectionVariables.set('token', body.token);", "pm.test('refresh token is only an HttpOnly cookie', () => {", "  pm.expect(body).not.to.have.property('refreshToken');", "  const cookie = pm.response.headers.get('Set-Cookie');", "  pm.expect(cookie).to.include('HttpOnly').and.to.include('SameSite=Strict').and.to.include('Path=/api/auth');", "});"] } }],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
             "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Current buyer",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/auth/me" }
+        },
+        {
+          "name": "Refresh buyer token",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refresh succeeded', () => pm.response.to.have.status(200));", "const body = pm.response.json();", "pm.collectionVariables.set('token', body.token);", "pm.test('rotated refresh token remains an HttpOnly cookie', () => {", "  pm.expect(body).not.to.have.property('refreshToken');", "  const cookie = pm.response.headers.get('Set-Cookie');", "  pm.expect(cookie).to.include('HttpOnly').and.to.include('SameSite=Strict').and.to.include('Path=/api/auth');", "});"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Requested-With", "value": "XMLHttpRequest" }],
+            "url": "{{baseUrl}}/api/auth/refresh"
           }
         },
         {
@@ -135,18 +147,12 @@
           }
         },
         {
-          "name": "Current buyer",
-          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/auth/me" }
-        },
-        {
-          "name": "Refresh buyer token",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refresh succeeded', () => pm.response.to.have.status(200));", "const body = pm.response.json();", "pm.collectionVariables.set('token', body.token);", "pm.collectionVariables.set('refreshToken', body.refreshToken);"] } }],
+          "name": "Logout current session",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}", "options": { "raw": { "language": "json" } } },
-            "url": "{{baseUrl}}/api/auth/refresh"
-          }
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('logout clears the refresh cookie', () => {", "  pm.response.to.have.status(204);", "  const cookie = pm.response.headers.get('Set-Cookie');", "  pm.expect(cookie).to.include('Max-Age=0').and.to.include('HttpOnly').and.to.include('Path=/api/auth');", "});"] } }]
         }
       ]
     },

@@ -7,13 +7,13 @@ import static org.mockito.Mockito.when;
 
 import com.example.order_service.client.ProductCatalogClient;
 import com.example.order_service.client.ProductDetails;
-import com.example.ecommerce.events.EventPublisher;
 import com.example.order_service.dto.OrderCreateRequest;
 import com.example.order_service.dto.OrderItemRequest;
 import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderStatus;
 import com.example.order_service.repository.OrderRepository;
 import com.example.order_service.cart.service.CartService;
+import com.example.order_service.outbox.OutboxEventWriter;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -28,7 +28,7 @@ import org.springframework.context.ApplicationEventPublisher;
 class OrderServiceImplTest {
     @Mock OrderRepository orderRepository;
     @Mock ProductCatalogClient productCatalogClient;
-    @Mock EventPublisher eventPublisher;
+    @Mock OutboxEventWriter outboxEvents;
     @Mock CartService cartService;
     @Mock ApplicationEventPublisher applicationEventPublisher;
     @InjectMocks OrderServiceImpl orderService;
@@ -51,6 +51,6 @@ class OrderServiceImplTest {
         assertThat(order.getTotalAmount()).isEqualByComparingTo("16.50");
         assertThat(order.getItems().getFirst().getUnitPrice()).isEqualByComparingTo("8.25");
         assertThat(order.getPaymentAttemptKey()).isEqualTo("order-12-attempt-1");
-        verify(eventPublisher).publish(any(), any(), any());
+        verify(outboxEvents).publish(any(), any(), any());
     }
 }

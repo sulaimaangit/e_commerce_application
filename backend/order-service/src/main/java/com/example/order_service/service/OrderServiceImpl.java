@@ -13,9 +13,9 @@ import com.example.order_service.idempotency.IdempotencyResponse;
 import com.example.order_service.repository.OrderRepository;
 import com.example.order_service.dto.OrderResponse;
 import com.example.order_service.cart.service.CartService;
-import com.example.ecommerce.events.EventPublisher;
 import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
+import com.example.order_service.outbox.OutboxEventWriter;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +46,7 @@ public class OrderServiceImpl implements OrderService {
     private static final String CREATE_ENDPOINT = "/api/orders";
     private final OrderRepository orderRepository;
     private final ProductCatalogClient productCatalogClient;
-    private final EventPublisher eventPublisher;
+    private final OutboxEventWriter outboxEvents;
     private final CartService cartService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final IdempotencyCoordinator idempotencyCoordinator;
@@ -62,7 +62,7 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder saved = orderRepository.saveAndFlush(order);
         saved.setPaymentAttemptKey("order-" + saved.getId() + "-attempt-1");
         saved = orderRepository.save(saved);
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, saved.getId(), new SagaEvents.OrderPlaced(saved.getId(),
+        outboxEvents.publish(EventTopics.ORDER_EVENTS, saved.getId(), new SagaEvents.OrderPlaced(saved.getId(),
                 ownerEmail, saved.getTotalAmount(), MARKET_CURRENCY, saved.getPaymentAttemptKey(), eventItems(saved)));
         return saved;
     }
@@ -118,7 +118,7 @@ public class OrderServiceImpl implements OrderService {
         order.setPaymentRecordId(null);
         order.setPaymentAttemptKey("order-" + id + "-edit-" + UUID.randomUUID());
         CustomerOrder saved = orderRepository.saveAndFlush(order);
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderUpdated(id, ownerEmail,
+        outboxEvents.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderUpdated(id, ownerEmail,
                 saved.getTotalAmount(), MARKET_CURRENCY, saved.getPaymentAttemptKey(), previousPaymentId, eventItems(saved)));
         return saved;
     }
@@ -130,7 +130,7 @@ public class OrderServiceImpl implements OrderService {
         Long paymentId = order.getPaymentRecordId();
         order.setStatus(OrderStatus.CANCELLED);
         CustomerOrder saved = orderRepository.save(order);
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, paymentId));
+        outboxEvents.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, paymentId));
         publishStatusChanged(saved);
         return saved;
     }
@@ -161,7 +161,7 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder order = orderRepository.findWithItemsById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() == OrderStatus.PENDING && order.getPaymentIntentId() == null) {
-            eventPublisher.publish(EventTopics.PAYMENT_EVENTS, id, new SagaEvents.PaymentIntentRequested(id,
+            outboxEvents.publish(EventTopics.PAYMENT_EVENTS, id, new SagaEvents.PaymentIntentRequested(id,
                     order.getOwnerEmail(), order.getTotalAmount(), MARKET_CURRENCY, order.getPaymentAttemptKey()));
         }
     }
@@ -183,7 +183,7 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() != OrderStatus.PENDING || !idempotencyKey.equals(order.getPaymentAttemptKey())) {
-            eventPublisher.publish(EventTopics.PAYMENT_EVENTS, id,
+            outboxEvents.publish(EventTopics.PAYMENT_EVENTS, id,
                     new SagaEvents.PaymentCancellationRequested(id, paymentId));
             return;
         }
@@ -200,7 +200,7 @@ public class OrderServiceImpl implements OrderService {
         if (order.getStatus() == OrderStatus.PENDING) {
             order.setStatus(OrderStatus.CANCELLED);
             CustomerOrder saved = orderRepository.save(order);
-            eventPublisher.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, null));
+            outboxEvents.publish(EventTopics.ORDER_EVENTS, id, new SagaEvents.OrderCancelled(id, null));
             publishStatusChanged(saved);
         }
     }
@@ -210,7 +210,7 @@ public class OrderServiceImpl implements OrderService {
         CustomerOrder order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (order.getStatus() == OrderStatus.CANCELLED) {
-            eventPublisher.publish(EventTopics.PAYMENT_EVENTS, id,
+            outboxEvents.publish(EventTopics.PAYMENT_EVENTS, id,
                     new SagaEvents.PaymentCancellationRequested(id, paymentId));
             return;
         }
@@ -235,7 +235,7 @@ public class OrderServiceImpl implements OrderService {
     private void publishStatusChanged(CustomerOrder order) {
         SagaEvents.OrderStatusChanged event =
                 new SagaEvents.OrderStatusChanged(order.getId(), order.getStatus().name(), order.getOwnerEmail());
-        eventPublisher.publish(EventTopics.ORDER_EVENTS, order.getId(), event);
+        outboxEvents.publish(EventTopics.ORDER_EVENTS, order.getId(), event);
         applicationEventPublisher.publishEvent(event);
     }
 

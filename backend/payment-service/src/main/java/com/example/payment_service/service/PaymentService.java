@@ -7,6 +7,7 @@ import java.util.UUID;
 
 public interface PaymentService {
     PaymentResponse createIntent(PaymentCreateRequest request);
+    void createSagaIntent(PaymentCreateRequest request);
     IdempotencyResponse<PaymentResponse> createIntentIdempotent(PaymentCreateRequest request, UUID key);
     PaymentResponse getForOwner(Long orderId, String ownerEmail);
     PaymentResponse refund(Long orderId);
