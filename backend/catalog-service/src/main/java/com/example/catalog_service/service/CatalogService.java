@@ -18,8 +18,10 @@ import com.example.catalog_service.repository.ProductRepository;
 import com.example.catalog_service.outbox.OutboxEventWriter;
 import com.example.ecommerce.events.EventTopics;
 import com.example.ecommerce.events.SagaEvents;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
@@ -70,9 +72,38 @@ public class CatalogService {
 
     @Transactional(readOnly = true)
     public ProductResponse findProduct(Long id) {
-        Product product = productRepository.findById(id)
+        Product product = productRepository.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
         return ProductResponse.from(product, inventory(id).getAvailableQuantity());
+    }
+
+    /** Updates the product details and sets the sellable stock; units reserved by open orders are untouched. */
+    @Transactional
+    public ProductResponse updateProduct(Long id, ProductRequest request) {
+        Product product = productRepository.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
+        product.setName(request.name().trim());
+        product.setDescription(request.description());
+        product.setPrice(request.price());
+        product.setBrand(request.brand().trim());
+        product.setCategory(request.category().trim());
+        product.setSubCategory(request.subCategory());
+        product.setImageUrl(request.imageUrl());
+        Inventory inventory = lockedInventory(id);
+        inventory.setAvailableQuantity(request.stockQuantity());
+        return ProductResponse.from(productRepository.save(product), inventory.getAvailableQuantity());
+    }
+
+    /**
+     * Soft delete: the row and its inventory stay so open reservations can still be released and order
+     * history keeps resolving, but the product disappears from the shop and cannot be ordered again.
+     */
+    @Transactional
+    public void deleteProduct(Long id) {
+        Product product = productRepository.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
+        product.setDeleted(true);
+        productRepository.save(product);
     }
 
     @Transactional(readOnly = true)
@@ -88,7 +119,7 @@ public class CatalogService {
 
     @Transactional(readOnly = true)
     public StockResponse stock(Long productId) {
-        if (!productRepository.existsById(productId))
+        if (!productRepository.existsByIdAndDeletedFalse(productId))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found");
         Inventory inventory = inventory(productId);
         return new StockResponse(productId, inventory.getAvailableQuantity(), inventory.getReservedQuantity(),
@@ -151,12 +182,19 @@ public class CatalogService {
             inventories.put(productId, lockedInventory(productId));
         }
 
+        Set<Long> deletedProducts = new HashSet<>();
+        productRepository.findAllById(productIds).stream().filter(Product::isDeleted)
+                .forEach(product -> deletedProducts.add(product.getId()));
+
         for (Long productId : productIds) {
             Inventory inventory = inventories.get(productId);
             InventoryReservation reservation = reservations.get(productId);
             int current = reservation != null && reservation.getStatus() == ReservationStatus.RESERVED
                     ? reservation.getQuantity() : 0;
             int delta = requested.getOrDefault(productId, 0) - current;
+            if (delta > 0 && deletedProducts.contains(productId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Product is no longer available");
+            }
             if (delta > inventory.getAvailableQuantity()) return false;
         }
 

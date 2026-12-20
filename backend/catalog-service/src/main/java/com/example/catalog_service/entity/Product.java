@@ -41,4 +41,7 @@ public class Product {
 
     @Column(length = 1000)
     private String imageUrl;
+
+    @Column(nullable = false)
+    private boolean deleted;
 }

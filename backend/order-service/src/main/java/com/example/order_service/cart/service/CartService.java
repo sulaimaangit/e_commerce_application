@@ -51,7 +51,14 @@ public class CartService {
         int totalQuantity = 0;
         BigDecimal totalAmount = BigDecimal.ZERO;
         for (CartItem item : cartItemRepository.findAllByOwnerEmailOrderByIdAsc(ownerEmail)) {
-            ProductDetails product = product(item.getProductId());
+            ProductDetails product;
+            try {
+                product = product(item.getProductId());
+            } catch (ResponseStatusException exception) {
+                // The product was deleted from the catalog; hide it instead of failing the whole cart.
+                if (exception.getStatusCode() == HttpStatus.NOT_FOUND) continue;
+                throw exception;
+            }
             CartItemResponse response = CartItemResponse.from(item.getProductId(), item.getQuantity(), product);
             responses.add(response);
             totalQuantity = Math.addExact(totalQuantity, item.getQuantity());
