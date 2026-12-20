@@ -45,6 +45,10 @@ public class UserAuth {
     @Column(name = "google_subject", length = 64)
     private String googleSubject;
 
+    /** Indian mobile, stored as +91XXXXXXXXXX. */
+    @Column(length = 13)
+    private String phone;
+
     @Column(name = "avatar_url", length = 1000)
     private String avatarUrl;
 

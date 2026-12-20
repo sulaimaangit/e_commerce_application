@@ -139,6 +139,28 @@ Rules the backend enforces:
 
 The frontend learns the client id from `GET /api/auth/config`, so nothing needs rebuilding. If `GOOGLE_CLIENT_ID` is empty the button is simply not shown. Never commit real values: `.env` is git-ignored, and `.env.example` only documents the variable.
 
+## Accounts
+
+Signed-in customers manage their account at `/user/account`: **Profile** (name, Indian mobile number stored as `+91XXXXXXXXXX`, optional https profile picture), **Email**, **Password**, saved **Addresses** and a **Danger zone** to deactivate the account. Administrators manage accounts at `/admin/users` (search, role/status/sign-in filters, user detail with saved addresses and an audit trail).
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET` / `PATCH /api/users/me` | signed in | `PATCH` sends the `version` it loaded; a concurrent edit returns `409` |
+| `POST /api/users/me/email` | password accounts | `{newEmail, currentPassword}`; returns a fresh access token and signs out the other devices |
+| `POST /api/users/me/password` | signed in | 8–72 characters with a letter and a digit, different from the current one. A Google-only account sets its first password without `currentPassword`. Other sessions are revoked, this one stays |
+| `GET /api/users/states` | signed in | the fixed list of states and union territories used by the address forms |
+| `GET` / `POST /api/users/me/addresses`, `PUT` / `DELETE …/{id}`, `POST …/{id}/default` | signed in | up to 10 per account, exactly one default, the PIN code is six digits not starting with 0; another user's id is a `404` |
+| `DELETE /api/users/me` | signed in | soft delete (`DEACTIVATED`); password for password accounts, typed email for Google-only accounts; orders and payments stay |
+| `GET /api/users`, `GET` / `PATCH /api/users/{id}`, `POST …/{id}/activate`, `…/deactivate` | `ROLE_ADMIN` | admins can correct name and phone and switch an account on or off, but cannot change roles, emails or passwords, deactivate themselves, or deactivate the last active administrator. Every change is written to an audit trail |
+
+Things to know:
+
+- The password, refresh tokens and the Google subject are never returned by any endpoint.
+- Access tokens carry a session id so "sign out my other devices" can keep the current one. A deactivated user's access token stays valid on the other services for up to 15 minutes (its lifetime); auth-service itself refuses it at once.
+- Orders, carts and payments are keyed by email, so after an **email change** earlier orders stay linked to the old address. The new address is switched to after password confirmation only; sending a verification email first is a TODO.
+- The bootstrap administrator (`ADMIN_EMAIL`) cannot change its email or deactivate itself, because the next restart would create it again.
+- Checkout lists the saved addresses with the default preselected, and can save a newly typed one. The order keeps its own copy (a snapshot) of the address, and order-service never calls auth-service.
+
 ## API quick start
 
 The complete request set is in [backend/postman/e-commerce.postman_collection.json](backend/postman/e-commerce.postman_collection.json). Import it into Postman and use its collection variables. Requests go through the gateway at port 8080.
@@ -151,7 +173,7 @@ Order creation (`POST /api/orders`) and payment-intent creation (`POST /api/paym
 
 The user and category list endpoints accept optional `page` (default `0`) and `size` (default `100`, maximum `100`) query parameters. Responses remain JSON arrays; request later pages by incrementing `page`. The admin sales report at `GET /api/sales` returns completed-order count and gross revenue in INR, plus a separate count of cancelled orders. Only `CONFIRMED`, `PACKED`, `SHIPPED`, and `DELIVERED` orders contribute to revenue.
 
-The gateway applies a local fixed-window limit of 10 login requests and 20 checkout requests per minute per remote IP. This is intentionally local to the single gateway instance; deployments behind a reverse proxy must configure trusted client-address forwarding or move rate limiting to that trusted edge.
+The gateway applies an in-memory sliding-window limit per client address (`app.rate-limit.*`): 15 requests a minute to the sensitive endpoints (sign-in: login, register and Google; account secrets: password change, email change and account deactivation) and 120 a minute to refresh and logout. Over the limit the gateway answers `429` with `Retry-After` in the shared error format. The counters live in the gateway process, so they are per instance. The client address is the first `X-Forwarded-For` hop when present, so deployments must put the gateway behind a trusted proxy that sets it (or move rate limiting to that edge).
 
 1. Run **Auth → Register buyer**. It creates a new buyer email and stores the access token. Normal registration creates `ROLE_USER`.
 2. Set the Postman `adminEmail` and `adminPassword` variables to `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `backend/.env`, then run **Auth → Login admin** to store the admin token.
@@ -161,7 +183,7 @@ The gateway applies a local fixed-window limit of 10 login requests and 20 check
 6. Poll **Orders → Get order**. With the Stripe test provider, confirm the payment intent in a payment client; the signed webhook drives the order to `CONFIRMED`. With the default stub, an intent is created but no success webhook is generated.
 7. Admin can use **Orders → Update order status** for the supported progression `CONFIRMED → PACKED → SHIPPED → DELIVERED`. Order status changes trigger an asynchronous in-process development email log. Admin sales reports are available at `GET /api/sales`; cancelling an order restores its inventory reservation and refunds a succeeded payment.
 
-The Postman collection also contains requests for profile/address, cart, product search, order cancellation, payment lookup, sales reporting, notification capabilities, and health. Profile/address and notification requests are placeholders for APIs not currently implemented. Run requests manually in the workflow order above rather than running every collection item as one sequence: order cancellation and the admin shipment progression are alternative paths, and shipment requires a confirmed payment. Postman stores the HttpOnly refresh cookie in its cookie jar; the refresh request updates the access token variable without exposing the refresh token in JSON.
+The Postman collection also contains requests for the account (profile, email, password, saved addresses, deactivation), admin user management, cart, product search, order cancellation, payment lookup, sales reporting, notification capabilities, and health. Notification requests are placeholders for an API that is not implemented. Run requests manually in the workflow order above rather than running every collection item as one sequence: order cancellation and the admin shipment progression are alternative paths, and shipment requires a confirmed payment. Postman stores the HttpOnly refresh cookie in its cookie jar; the refresh request updates the access token variable without exposing the refresh token in JSON.
 
 ## Useful URLs
 

@@ -17,6 +17,8 @@
     { "key": "orderIdempotencyKey", "value": "" },
     { "key": "paymentIdempotencyKey", "value": "" },
     { "key": "addressId", "value": "1" },
+    { "key": "profileVersion", "value": "0" },
+    { "key": "managedUserId", "value": "1" },
     { "key": "paymentIntentId", "value": "" },
     { "key": "stripeSignature", "value": "" }
   ],
@@ -137,6 +139,29 @@
           }
         },
         {
+          "name": "Sign in with Google (needs a real Google ID token)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/google",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idToken\": \"<Google ID token from Google Identity Services>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Verifies the token server-side and returns the same access token and refresh cookie as a password login. New Google users are always ROLE_USER; administrators must use their password."
+          }
+        },
+        {
           "name": "Login admin",
           "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('admin login succeeded', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('adminToken', pm.response.json().token);"] } }],
           "request": {
@@ -182,17 +207,353 @@
       ]
     },
     {
-      "name": "Customer",
+      "name": "Account",
       "item": [
-        { "name": "Get profile", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/users/me" } },
-        { "name": "Save profile", "request": { "method": "PUT", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"displayName\": \"Sample Buyer\",\n  \"phone\": \"+91 9876543210\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/users/me" } },
         {
-          "name": "Create address",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["if (pm.response.code === 201) pm.collectionVariables.set('addressId', pm.response.json().id);"] } }],
-          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"label\": \"Home\",\n  \"recipientName\": \"Sample Buyer\",\n  \"line1\": \"1 MG Road\",\n  \"line2\": \"Indiranagar\",\n  \"city\": \"Bengaluru\",\n  \"state\": \"Karnataka\",\n  \"postalCode\": \"560001\",\n  \"country\": \"IN\",\n  \"phone\": \"+91 9876543210\",\n  \"defaultAddress\": true\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/users/me/addresses" }
+          "name": "Get my profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('profile has a version and never exposes secrets', () => { const b = pm.response.json(); pm.expect(b).to.have.property('version'); pm.expect(b).not.to.have.property('password'); pm.expect(b).not.to.have.property('googleSubject'); pm.collectionVariables.set('profileVersion', b.version); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me"
+          }
         },
-        { "name": "List addresses", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/users/me/addresses" } },
-        { "name": "Delete address", "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/users/me/addresses/{{addressId}}" } }
+        {
+          "name": "Update my profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sample Buyer\",\n  \"phone\": \"98765 43210\",\n  \"avatarUrl\": null,\n  \"version\": \"{{profileVersion}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Send the version you loaded; a stale version returns 409. Phone is stored as +91XXXXXXXXXX. Email and role cannot be changed here."
+          }
+        },
+        {
+          "name": "Change email (password accounts only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me/email",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newEmail\": \"new-address@example.com\",\n  \"currentPassword\": \"{{userPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Returns a fresh access token for the new address and signs out your other devices."
+          }
+        },
+        {
+          "name": "Change password / set a first password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me/password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{userPassword}}\",\n  \"newPassword\": \"NewStrongPass123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "8 to 72 characters with a letter and a digit. A Google-only account sets its first password by omitting currentPassword. Other sessions are revoked; this one stays signed in."
+          }
+        },
+        {
+          "name": "List Indian states and union territories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/states"
+          }
+        },
+        {
+          "name": "List my addresses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me/addresses"
+          }
+        },
+        {
+          "name": "Add an address",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('addressId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me/addresses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Home\",\n  \"recipientName\": \"Sample Buyer\",\n  \"phone\": \"98765 43210\",\n  \"line1\": \"1 MG Road\",\n  \"line2\": \"Indiranagar\",\n  \"landmark\": \"Near the metro\",\n  \"city\": \"Bengaluru\",\n  \"state\": \"Karnataka\",\n  \"pincode\": \"560038\",\n  \"isDefault\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Up to 10 per account; the first becomes the default. PIN code is 6 digits not starting with 0."
+          }
+        },
+        {
+          "name": "Update an address",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me/addresses/{{addressId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Office\",\n  \"recipientName\": \"Sample Buyer\",\n  \"phone\": \"98765 43210\",\n  \"line1\": \"1 MG Road\",\n  \"line2\": \"Indiranagar\",\n  \"landmark\": \"Near the metro\",\n  \"city\": \"Bengaluru\",\n  \"state\": \"Karnataka\",\n  \"pincode\": \"560038\",\n  \"isDefault\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Make an address the default",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me/addresses/{{addressId}}/default"
+          }
+        },
+        {
+          "name": "Delete an address",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me/addresses/{{addressId}}",
+            "description": "Deleting the default promotes the most recently added address."
+          }
+        },
+        {
+          "name": "Deactivate my account",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{userPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Soft delete: orders and payments are kept. Google-only accounts send {\"confirmEmail\": \"<their email>\"} instead."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users (admin)",
+      "item": [
+        {
+          "name": "List users (admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const c = pm.response.json().content; if (c && c.length) pm.collectionVariables.set('managedUserId', c[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users?q=&role=ROLE_USER&status=ACTIVE&provider=LOCAL&page=0&size=20"
+          }
+        },
+        {
+          "name": "Get user (admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{managedUserId}}"
+          }
+        },
+        {
+          "name": "Correct a user's name or phone (admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{managedUserId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sample Buyer\",\n  \"phone\": \"98765 43210\",\n  \"version\": \"{{profileVersion}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Admins cannot change roles, emails or passwords."
+          }
+        },
+        {
+          "name": "Deactivate a user (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{managedUserId}}/deactivate",
+            "description": "Revokes their sessions. You cannot deactivate yourself or the last active administrator."
+          }
+        },
+        {
+          "name": "Reactivate a user (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{managedUserId}}/activate"
+          }
+        }
       ]
     },
     {

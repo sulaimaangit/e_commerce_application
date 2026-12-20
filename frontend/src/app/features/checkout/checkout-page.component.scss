@@ -71,3 +71,20 @@ fieldset legend {
   display: block;
   color: var(--muted);
 }
+
+.tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  color: var(--brand);
+  font-weight: 800;
+}
+.grid select {
+  min-height: 2.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  padding: 0.5rem 0.7rem;
+  background: #fff;
+}
+.save {
+  margin-top: 0.5rem;
+}

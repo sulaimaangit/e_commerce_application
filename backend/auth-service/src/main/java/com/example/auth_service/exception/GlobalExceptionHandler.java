@@ -44,6 +44,18 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Invalid request parameters", request, fields);
     }
 
+    @ExceptionHandler(ApiException.class)
+    ResponseEntity<ApiErrorResponse> api(ApiException exception, HttpServletRequest request) {
+        return response(exception.status(), exception.code(), exception.getMessage(), request, exception.fieldErrors());
+    }
+
+    /** Two writers raced on the same account row; whoever lost must reload. */
+    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    ResponseEntity<ApiErrorResponse> staleWrite(HttpServletRequest request) {
+        return response(HttpStatus.CONFLICT, "CONFLICT", "This account was changed elsewhere. Reload it and try again.",
+                request, List.of());
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ApiErrorResponse> illegalArgument(IllegalArgumentException exception, HttpServletRequest request) {
         String message = exception.getMessage() == null ? "Invalid request" : exception.getMessage();

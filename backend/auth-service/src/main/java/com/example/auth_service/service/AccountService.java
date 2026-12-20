@@ -1,0 +1,209 @@
+package com.example.auth_service.service;
+
+import com.example.auth_service.dto.AuthTokenResponse;
+import com.example.auth_service.dto.DeactivateRequest;
+import com.example.auth_service.dto.EmailChangeRequest;
+import com.example.auth_service.dto.PasswordChangeRequest;
+import com.example.auth_service.dto.ProfileResponse;
+import com.example.auth_service.dto.ProfileUpdateRequest;
+import com.example.auth_service.entity.AccountStatus;
+import com.example.auth_service.entity.RefreshTokenStatus;
+import com.example.auth_service.entity.UserAuth;
+import com.example.auth_service.exception.ApiException;
+import com.example.auth_service.repository.AuthRepo;
+import com.example.auth_service.repository.RefreshTokenSessionRepo;
+import com.example.auth_service.security.JwtService;
+import com.example.auth_service.support.PasswordPolicy;
+import com.example.auth_service.support.PhoneNumbers;
+import java.net.URI;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Everything a signed-in user can change about their own account. Users are identified by the id in their token,
+ * not by email, so a session keeps working right after the email is changed.
+ *
+ * <p>Wrong-password style failures are 400 with a field error and never 401: the SPA reads 401 as "session expired".
+ */
+@Service
+@Transactional
+public class AccountService {
+    static final String DEACTIVATED = "This account has been deactivated";
+    private final AuthRepo users;
+    private final RefreshTokenSessionRepo sessions;
+    private final PasswordEncoder encoder;
+    private final JwtService jwt;
+    private final AuditService audit;
+    private final String bootstrapEmail;
+
+    public AccountService(AuthRepo users, RefreshTokenSessionRepo sessions, PasswordEncoder encoder, JwtService jwt,
+            AuditService audit, @Value("${app.bootstrap-admin.email:}") String bootstrapEmail) {
+        this.users = users;
+        this.sessions = sessions;
+        this.encoder = encoder;
+        this.jwt = jwt;
+        this.audit = audit;
+        this.bootstrapEmail = bootstrapEmail == null ? "" : bootstrapEmail.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** The account behind a token, or 403 if it has been deactivated since the token was issued. */
+    @Transactional(readOnly = true)
+    public UserAuth requireActive(Long userId) {
+        UserAuth user = users.findById(userId).orElseThrow(() -> ApiException.notFound("Account not found"));
+        if (!user.isActive()) throw ApiException.forbidden(DEACTIVATED);
+        return user;
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileResponse profile(Long userId) {
+        return ProfileResponse.from(requireActive(userId));
+    }
+
+    public ProfileResponse updateProfile(Long userId, ProfileUpdateRequest request) {
+        UserAuth user = requireActive(userId);
+        if (request.version() != null && !request.version().equals(user.getVersion())) {
+            throw ApiException.conflict("Your profile was changed elsewhere. Reload it and try again.");
+        }
+        List<com.example.auth_service.exception.ApiErrorResponse.FieldError> problems = new ArrayList<>();
+        String name = request.name().trim();
+        if (name.length() < 2) {
+            problems.add(new com.example.auth_service.exception.ApiErrorResponse.FieldError("name", "Name must be 2 to 100 characters"));
+        }
+        String phone = null;
+        if (request.phone() != null && !request.phone().isBlank()) {
+            phone = PhoneNumbers.normalise(request.phone()).orElse(null);
+            if (phone == null) {
+                problems.add(new com.example.auth_service.exception.ApiErrorResponse.FieldError("phone",
+                        "Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9"));
+            }
+        }
+        String avatar = blankToNull(request.avatarUrl());
+        if (avatar != null && !validAvatar(avatar)) {
+            problems.add(new com.example.auth_service.exception.ApiErrorResponse.FieldError("avatarUrl", "Use a link that starts with https://"));
+        }
+        if (!problems.isEmpty()) throw ApiException.invalid("Validation failed", problems);
+
+        List<String> changed = new ArrayList<>();
+        if (!name.equals(user.getName())) changed.add("name");
+        if (!java.util.Objects.equals(phone, user.getPhone())) changed.add("phone");
+        if (!java.util.Objects.equals(avatar, user.getAvatarUrl())) changed.add("avatar");
+        user.setName(name);
+        user.setPhone(phone);
+        user.setAvatarUrl(avatar);
+        users.saveAndFlush(user); // a concurrent edit fails here (optimistic lock) and becomes a 409
+        if (!changed.isEmpty()) audit.record(userId, userId, user.getEmail(), "PROFILE_UPDATED", "Changed: " + String.join(", ", changed));
+        return ProfileResponse.from(user);
+    }
+
+    /**
+     * Switches the sign-in email after the password is confirmed.
+     * TODO: there is no email delivery yet; once there is, send a confirmation link to the new address and apply
+     * the change only after it is clicked.
+     * Note that orders, carts and payments in other services are keyed by email, so history made under the old
+     * address is not carried over.
+     */
+    public AuthTokenResponse changeEmail(Long userId, UUID sessionId, EmailChangeRequest request) {
+        UserAuth user = requireActive(userId);
+        if (!user.hasPassword()) {
+            throw ApiException.forbidden("This account signs in with Google, so its email can't be changed here");
+        }
+        if (user.getEmail().equalsIgnoreCase(bootstrapEmail)) {
+            throw ApiException.forbidden("The administrator email is set by server configuration and can't be changed here");
+        }
+        requirePassword(user, request.currentPassword(), "currentPassword");
+        String newEmail = request.newEmail().trim().toLowerCase(Locale.ROOT);
+        if (newEmail.equals(user.getEmail())) {
+            throw ApiException.invalid("That is already your email address", "newEmail", "That is already your email address");
+        }
+        if (users.existsByEmailIgnoreCase(newEmail)) {
+            throw ApiException.conflict("An account with this email already exists", "newEmail",
+                    "An account with this email already exists");
+        }
+        String oldEmail = user.getEmail();
+        user.setEmail(newEmail);
+        users.saveAndFlush(user);
+        revokeOtherSessions(userId, sessionId);
+        audit.record(userId, userId, newEmail, "EMAIL_CHANGED", oldEmail + " -> " + newEmail);
+        String token = sessionId == null ? jwt.generateAccessToken(user) : jwt.generateAccessToken(user, sessionId);
+        return new AuthTokenResponse(user.getId(), user.getName(), user.getEmail(), token);
+    }
+
+    public void changePassword(Long userId, UUID sessionId, PasswordChangeRequest request) {
+        UserAuth user = requireActive(userId);
+        boolean hadPassword = user.hasPassword();
+        if (hadPassword) requirePassword(user, request.currentPassword(), "currentPassword");
+        if (!PasswordPolicy.acceptable(request.newPassword())) {
+            throw ApiException.invalid(PasswordPolicy.MESSAGE, "newPassword", PasswordPolicy.MESSAGE);
+        }
+        if (hadPassword && encoder.matches(request.newPassword(), user.getPassword())) {
+            throw ApiException.invalid("Choose a password different from your current one", "newPassword",
+                    "Choose a password different from your current one");
+        }
+        user.setPassword(encoder.encode(request.newPassword()));
+        users.saveAndFlush(user);
+        revokeOtherSessions(userId, sessionId);
+        audit.record(userId, userId, user.getEmail(), hadPassword ? "PASSWORD_CHANGED" : "PASSWORD_SET", null);
+    }
+
+    /** Soft delete: the account, its orders and payments stay; it can no longer sign in and every session ends. */
+    public void deactivate(Long userId, DeactivateRequest request) {
+        UserAuth user = users.findByIdForUpdate(userId).orElseThrow(() -> ApiException.notFound("Account not found"));
+        if (!user.isActive()) throw ApiException.forbidden(DEACTIVATED);
+        if (user.getEmail().equalsIgnoreCase(bootstrapEmail)) {
+            throw ApiException.forbidden("The administrator account can't be deactivated");
+        }
+        if ("ROLE_ADMIN".equals(user.getRole()) && users.countByRoleAndStatus("ROLE_ADMIN", AccountStatus.ACTIVE) <= 1) {
+            throw ApiException.forbidden("You are the last active administrator and can't deactivate yourself");
+        }
+        if (user.hasPassword()) {
+            requirePassword(user, request == null ? null : request.password(), "password");
+        } else if (request == null || request.confirmEmail() == null
+                || !request.confirmEmail().trim().equalsIgnoreCase(user.getEmail())) {
+            throw ApiException.invalid("Type your email address to confirm", "confirmEmail",
+                    "Type your email address exactly to confirm");
+        }
+        user.setStatus(AccountStatus.DEACTIVATED);
+        user.setDeactivatedAt(Instant.now());
+        users.saveAndFlush(user);
+        sessions.revokeAllActiveForUser(userId, RefreshTokenStatus.ACTIVE, RefreshTokenStatus.REVOKED, Instant.now());
+        audit.record(userId, userId, user.getEmail(), "SELF_DEACTIVATED", null);
+    }
+
+    private void requirePassword(UserAuth user, String supplied, String field) {
+        if (supplied == null || supplied.isEmpty() || !encoder.matches(supplied, user.getPassword())) {
+            throw ApiException.invalid("Password is incorrect", field, "Password is incorrect");
+        }
+    }
+
+    /** Ends every other session. Without a session id (a token from before this feature) it ends them all. */
+    private void revokeOtherSessions(Long userId, UUID keepFamily) {
+        Instant now = Instant.now();
+        if (keepFamily == null) {
+            sessions.revokeAllActiveForUser(userId, RefreshTokenStatus.ACTIVE, RefreshTokenStatus.REVOKED, now);
+        } else {
+            sessions.revokeActiveForUserExceptFamily(userId, keepFamily, RefreshTokenStatus.ACTIVE,
+                    RefreshTokenStatus.REVOKED, now);
+        }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static boolean validAvatar(String url) {
+        if (url.length() > 1000 || url.chars().anyMatch(Character::isWhitespace)) return false;
+        try {
+            URI uri = URI.create(url);
+            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && !uri.getHost().isBlank();
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+}

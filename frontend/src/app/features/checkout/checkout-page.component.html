@@ -15,6 +15,22 @@
       <form [formGroup]="form" (ngSubmit)="placeOrder()" novalidate>
         <fieldset class="notice">
           <legend>Delivery address</legend>
+          @for (a of saved(); track a.id) {
+            <label class="method">
+              <input type="radio" name="address-choice" [checked]="choice() === a.id" (change)="choice.set(a.id)" />
+              <span>
+                <strong>{{ a.label }}</strong>@if (a.isDefault) { <small class="tag">Default</small> }
+                <small>{{ a.recipientName }}, {{ a.line1 }}{{ a.line2 ? ', ' + a.line2 : '' }}, {{ a.city }}, {{ a.state }} {{ a.pincode }}</small>
+              </span>
+            </label>
+          }
+          @if (saved().length) {
+            <label class="method">
+              <input type="radio" name="address-choice" [checked]="choice() === 'new'" (change)="choice.set('new')" />
+              <span><strong>Use a new address</strong></span>
+            </label>
+          }
+          @if (choice() === 'new') {
           <div class="grid">
             <label for="co-name">Full name</label>
             <input id="co-name" formControlName="recipientName" autocomplete="name" />
@@ -36,13 +52,30 @@
             @if (showError('city')) { <small class="error-text">{{ fieldError('city', 'Enter your city.') }}</small> }
 
             <label for="co-state">State</label>
-            <input id="co-state" formControlName="state" autocomplete="address-level1" />
+            @if (states().length) {
+              <select id="co-state" formControlName="state" autocomplete="address-level1">
+                <option value="">Select a state</option>
+                @for (state of states(); track state) { <option [value]="state">{{ state }}</option> }
+              </select>
+            } @else {
+              <input id="co-state" formControlName="state" autocomplete="address-level1" />
+            }
             @if (showError('state')) { <small class="error-text">{{ fieldError('state', 'Enter your state.') }}</small> }
 
             <label for="co-pin">PIN code</label>
             <input id="co-pin" formControlName="postalCode" autocomplete="postal-code" inputmode="numeric" maxlength="6" />
             @if (showError('postalCode')) { <small class="error-text">{{ fieldError('postalCode', 'Enter a 6-digit PIN code.') }}</small> }
+
+            <label class="method save">
+              <input type="checkbox" formControlName="saveAddress" />
+              <span>Save this address to my account</span>
+            </label>
+            @if (form.controls.saveAddress.value) {
+              <label for="co-label">Label</label>
+              <input id="co-label" formControlName="label" maxlength="30" placeholder="Home, Office…" />
+            }
           </div>
+          }
         </fieldset>
 
         <fieldset class="notice methods">

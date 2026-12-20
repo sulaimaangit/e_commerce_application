@@ -1,18 +1,16 @@
 import { Routes } from '@angular/router';
+import { unsavedChangesGuard } from './account/account-page.component';
+
 export const USER_ROUTES: Routes = [
   {
-    path: 'profile',
+    path: 'account',
+    canDeactivate: [unsavedChangesGuard],
     loadComponent: () =>
-      import('./profile-page.component').then((page) => page.ProfilePageComponent),
+      import('./account/account-page.component').then((page) => page.AccountPageComponent),
   },
-  {
-    path: 'profile/edit',
-    loadComponent: () =>
-      import('./edit-profile-page.component').then((page) => page.EditProfilePageComponent),
-  },
-  {
-    path: 'addresses',
-    loadComponent: () =>
-      import('./addresses-page.component').then((page) => page.AddressesPageComponent),
-  },
+  // the old placeholder pages now live inside the account page
+  { path: 'profile', redirectTo: 'account', pathMatch: 'full' },
+  { path: 'profile/edit', redirectTo: 'account', pathMatch: 'full' },
+  { path: 'addresses', redirectTo: 'account?section=addresses', pathMatch: 'full' },
+  { path: '', redirectTo: 'account', pathMatch: 'full' },
 ];
