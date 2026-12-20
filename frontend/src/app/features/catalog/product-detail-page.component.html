@@ -32,22 +32,13 @@
         <p class="stock" [class.out]="item.stockQuantity < 1">
           {{ item.stockQuantity > 0 ? 'In stock and ready to ship' : 'Currently unavailable' }}
         </p>
-        @if (auth.isAuthenticated()) {
-          <button
-            class="button"
-            [disabled]="item.stockQuantity < 1 || adding()"
-            (click)="addToCart(item.id)"
-          >
-            {{ adding() ? 'Adding…' : item.stockQuantity > 0 ? 'Add to cart' : 'Out of stock' }}
-          </button>
-        } @else {
-          <a
-            class="button"
-            [routerLink]="['/auth/login']"
-            [queryParams]="{ returnUrl: '/catalog/' + item.id }"
-            >Sign in to add to cart</a
-          >
-        }
+        <button
+          class="button"
+          [disabled]="item.stockQuantity < 1 || adding()"
+          (click)="addToCart(item.id)"
+        >
+          {{ adding() ? 'Adding…' : item.stockQuantity > 0 ? 'Add to cart' : 'Out of stock' }}
+        </button>
         @if (message()) {
           <p class="cart-message" role="status">{{ message() }}</p>
         }

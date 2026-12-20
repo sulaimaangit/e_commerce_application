@@ -21,7 +21,9 @@
             >
           </div>
           <div class="item-actions">
-            <strong>{{ item.lineTotal | currency: 'INR' }}</strong>
+            @if (auth.isAuthenticated()) {
+              <strong>{{ item.lineTotal | currency: 'INR' }}</strong>
+            }
             <button
               class="text-button"
               type="button"
@@ -33,9 +35,13 @@
           </div>
         </article>
       }
-      <div class="total">
-        <span>Subtotal</span><strong>{{ cart()!.totalAmount | currency: 'INR' }}</strong>
-      </div>
+      @if (auth.isAuthenticated()) {
+        <div class="total">
+          <span>Subtotal</span><strong>{{ cart()!.totalAmount | currency: 'INR' }}</strong>
+        </div>
+      } @else {
+        <p class="hint">Prices and checkout details are available after signing in.</p>
+      }
       @if (confirmClear()) {
         <div class="confirm-clear" role="group" aria-label="Confirm clearing the cart">
           <span>Remove every item?</span>
@@ -56,7 +62,13 @@
           Clear cart
         </button>
       }
-      <a class="button" routerLink="/checkout">Continue to checkout</a>
+      @if (auth.isAuthenticated()) {
+        <a class="button" routerLink="/checkout">Continue to checkout</a>
+      } @else {
+        <a class="button" routerLink="/auth/login" [queryParams]="{ returnUrl: '/checkout' }">
+          Sign in to checkout
+        </a>
+      }
     </div>
   }
 </section>

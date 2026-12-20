@@ -4,7 +4,6 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Product } from '../../core/models/api.models';
 import { ProductService } from './product.service';
 import { CartService } from '../cart/cart.service';
-import { AuthState } from '../../core/services/auth-state.service';
 
 @Component({
   selector: 'app-product-detail-page',
@@ -17,7 +16,6 @@ export class ProductDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(ProductService);
   private readonly cart = inject(CartService);
-  readonly auth = inject(AuthState);
   readonly product = signal<Product | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');

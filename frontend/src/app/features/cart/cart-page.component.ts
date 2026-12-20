@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { CurrencyPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Cart } from '../../core/models/api.models';
+import { AuthState } from '../../core/services/auth-state.service';
 import { CartService } from './cart.service';
 @Component({
   selector: 'app-cart-page',
@@ -12,6 +13,7 @@ import { CartService } from './cart.service';
 })
 export class CartPageComponent implements OnInit {
   private readonly service = inject(CartService);
+  readonly auth = inject(AuthState);
   readonly cart = signal<Cart | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
