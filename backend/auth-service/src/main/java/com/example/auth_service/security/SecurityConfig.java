@@ -41,6 +41,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
                                 "/api/auth/google").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/config").permitAll()
+                        // opened from emails, often in a new browser, so no session is available
+                        .requestMatchers(HttpMethod.POST, "/api/auth/verify-email", "/api/auth/forgot-password",
+                                "/api/auth/reset-password", "/api/auth/confirm-email-change").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/refresh", "/api/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/users").hasRole("ADMIN")
                         // a user's own account first, so "me" and "states" are never mistaken for an {id}

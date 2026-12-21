@@ -10,6 +10,7 @@ import com.example.auth_service.entity.UserAuth;
 import com.example.auth_service.repository.AuthRepo;
 
 @SpringBootApplication
+@org.springframework.scheduling.annotation.EnableScheduling
 public class AuthServiceApplication {
 	@Bean
 	CommandLineRunner bootstrapAdmin(AuthRepo repo, PasswordEncoder encoder,
@@ -18,7 +19,7 @@ public class AuthServiceApplication {
 		return args -> {
 			if (email != null && !email.isBlank() && password != null && password.length() >= 8 && !repo.existsByEmail(email.trim().toLowerCase())) {
 				UserAuth admin = new UserAuth(); admin.setName("Administrator"); admin.setEmail(email.trim().toLowerCase());
-				admin.setPassword(encoder.encode(password)); admin.setRole("ROLE_ADMIN"); repo.save(admin);
+				admin.setPassword(encoder.encode(password)); admin.setRole("ROLE_ADMIN"); admin.markEmailVerified(); repo.save(admin);
 			}
 		};
 	}

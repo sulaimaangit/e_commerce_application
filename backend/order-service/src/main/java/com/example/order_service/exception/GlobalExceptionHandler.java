@@ -53,6 +53,12 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Invalid request parameters", request, fields);
     }
 
+    /** 403 with its own code so the SPA can tell this apart from a plain "not allowed" and offer a resend. */
+    @ExceptionHandler(EmailNotVerifiedException.class)
+    ResponseEntity<ApiErrorResponse> emailNotVerified(EmailNotVerifiedException exception, HttpServletRequest request) {
+        return response(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", exception.getMessage(), request, List.of());
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<ApiErrorResponse> status(ResponseStatusException exception, HttpServletRequest request) {
         HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());

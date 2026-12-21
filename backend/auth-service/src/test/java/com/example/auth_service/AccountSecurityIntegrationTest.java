@@ -52,31 +52,79 @@ class AccountSecurityIntegrationTest extends AuthIntegrationBase {
     }
 
     @Test
-    void aSuccessfulEmailChangeSwitchesTheLoginKeepsThisSessionAndEndsTheOthers() throws Exception {
+    void anEmailChangeOnlyHappensAfterTheLinkSentToTheNewAddressIsClicked() throws Exception {
         Session mine = newCustomer();
         Session otherDevice = login(mine.email(), PASSWORD);
-        String newEmail = uniqueEmail("changed").toUpperCase();
+        String newEmail = uniqueEmail("changed");
 
-        var response = body(POST("/api/users/me/email", mine, emailChange(newEmail, PASSWORD)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value(newEmail.toLowerCase())));
-        assertThat(subject(response.get("token").asText())).isEqualTo(newEmail.toLowerCase());
+        POST("/api/users/me/email", mine, emailChange(newEmail.toUpperCase(), PASSWORD)).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.message").value(containsString("confirmation link")));
 
-        assertThat(users.findById(mine.userId()).orElseThrow().getEmail()).isEqualTo(newEmail.toLowerCase());
-        // the old address no longer signs in
+        // a confirmation link goes to the NEW address and a heads-up to the OLD one
+        assertThat(mail.of(newEmail, "CONFIRM_NEW_EMAIL")).hasSize(1);
+        assertThat(mail.of(mine.email(), "EMAIL_CHANGE_REQUESTED")).hasSize(1);
+        assertThat(mail.last(mine.email(), "EMAIL_CHANGE_REQUESTED").orElseThrow().text()).contains(newEmail);
+
+        // nothing has changed yet: the old address is still the account's email and still signs in
+        assertThat(users.findById(mine.userId()).orElseThrow().getEmail()).isEqualTo(mine.email());
+        login(mine.email(), PASSWORD);
+        assertThat(refreshStatus(otherDevice)).isEqualTo(200);
+
+        String token = mail.tokenOf(newEmail, "CONFIRM_NEW_EMAIL");
+        mvc.perform(post("/api/auth/confirm-email-change").contentType("application/json")
+                .content("{\"token\":\"" + token + "\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(newEmail));
+
+        var saved = users.findById(mine.userId()).orElseThrow();
+        assertThat(saved.getEmail()).isEqualTo(newEmail);
+        assertThat(saved.isEmailVerified()).as("the link proved control of the new inbox").isTrue();
+        // the old address no longer signs in; the new one does; every old session is gone
         mvc.perform(post("/api/auth/login").contentType("application/json")
                 .content("{\"email\":\"" + mine.email() + "\",\"password\":\"" + PASSWORD + "\"}")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/auth/login").contentType("application/json")
-                .content("{\"email\":\"" + newEmail.toLowerCase() + "\",\"password\":\"" + PASSWORD + "\"}")).andExpect(status().isOk());
-        // this session lives on (its cookie still carries the old email, and that is fine); the other device is signed out
-        assertThat(refreshStatus(mine)).isEqualTo(200);
+                .content("{\"email\":\"" + newEmail + "\",\"password\":\"" + PASSWORD + "\"}")).andExpect(status().isOk());
+        assertThat(refreshStatus(mine)).isEqualTo(401);
         assertThat(refreshStatus(otherDevice)).isEqualTo(401);
-        // the old access token keeps working until it expires because accounts are found by id, not by email
-        GET("/api/users/me", mine).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(newEmail.toLowerCase()));
-        assertThat(audits.findByUserIdOrderByCreatedAtDescIdDesc(mine.userId(), PageRequest.of(0, 5)))
+        assertThat(audits.findByUserIdOrderByCreatedAtDescIdDesc(mine.userId(), PageRequest.of(0, 10)))
                 .anySatisfy(entry -> {
                     assertThat(entry.getAction()).isEqualTo("EMAIL_CHANGED");
                     assertThat(entry.getDetails()).contains(mine.email());
                 });
+
+        // the link works once
+        mvc.perform(post("/api/auth/confirm-email-change").contentType("application/json")
+                .content("{\"token\":\"" + token + "\"}")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
+    }
+
+    @Test
+    void aNewerEmailChangeRequestReplacesTheOlderLinkAndATakenAddressCannotBeConfirmed() throws Exception {
+        Session mine = newCustomer();
+        String first = uniqueEmail("first");
+        String second = uniqueEmail("second");
+        POST("/api/users/me/email", mine, emailChange(first, PASSWORD)).andExpect(status().isAccepted());
+        String firstToken = mail.tokenOf(first, "CONFIRM_NEW_EMAIL");
+        POST("/api/users/me/email", mine, emailChange(second, PASSWORD)).andExpect(status().isAccepted());
+        mvc.perform(post("/api/auth/confirm-email-change").contentType("application/json")
+                .content("{\"token\":\"" + firstToken + "\"}")).andExpect(status().isBadRequest());
+
+        // someone else registers the address before the link is clicked
+        register("Quick Person", second);
+        mvc.perform(post("/api/auth/confirm-email-change").contentType("application/json")
+                .content("{\"token\":\"" + mail.tokenOf(second, "CONFIRM_NEW_EMAIL") + "\"}"))
+                .andExpect(status().isConflict());
+        assertThat(users.findById(mine.userId()).orElseThrow().getEmail()).isEqualTo(mine.email());
+    }
+
+    @Test
+    void emailChangeRejectsDisposableAddressesAndOverlongOnes() throws Exception {
+        Session me = newCustomer();
+        POST("/api/users/me/email", me, emailChange("someone@mailinator.com", PASSWORD)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("newEmail"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value(containsString("Disposable")));
+        POST("/api/users/me/email", me, emailChange("a".repeat(250) + "@example.com", PASSWORD)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].message").value(containsString("254")));
+        assertThat(mail.to("someone@mailinator.com")).isEmpty();
     }
 
     @Test

@@ -6,10 +6,11 @@ import { AuthService } from '../../features/auth/auth.service';
 import { Category } from '../models/api.models';
 import { TaxonomyService } from '../services/taxonomy.service';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
+import { EmailVerificationBannerComponent } from '../../shared/email-verification-banner.component';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterLink, RouterLinkActive, ConfirmDialogComponent],
+  imports: [RouterLink, RouterLinkActive, ConfirmDialogComponent, EmailVerificationBannerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',

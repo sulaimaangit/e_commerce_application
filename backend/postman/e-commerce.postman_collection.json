@@ -18,6 +18,7 @@
     { "key": "paymentIdempotencyKey", "value": "" },
     { "key": "addressId", "value": "1" },
     { "key": "profileVersion", "value": "0" },
+    { "key": "emailToken", "value": "" },
     { "key": "managedUserId", "value": "1" },
     { "key": "paymentIntentId", "value": "" },
     { "key": "stripeSignature", "value": "" }
@@ -162,6 +163,112 @@
           }
         },
         {
+          "name": "Verify email (token from the email)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/verify-email",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{emailToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Open Mailpit at http://127.0.0.1:8025, copy the token= value from the verification link and put it in the emailToken variable. Single use, valid 24 hours. Public."
+          }
+        },
+        {
+          "name": "Resend verification email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/resend-verification",
+            "description": "Signed in. At most 1 per 60 seconds and 5 per day; beyond that 429 with Retry-After."
+          }
+        },
+        {
+          "name": "Forgot password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/forgot-password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Always 200 with the same message, whether or not the address has an account. The link (30 minutes, single use) arrives in Mailpit."
+          }
+        },
+        {
+          "name": "Reset password (token from the email)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/reset-password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{emailToken}}\",\n  \"newPassword\": \"NewStrongPass123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Revokes every session of the user and sends a \"password changed\" notice."
+          }
+        },
+        {
+          "name": "Confirm email change (token from the email sent to the NEW address)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/confirm-email-change",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{emailToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Completes POST /api/users/me/email. Signs the user out everywhere."
+          }
+        },
+        {
           "name": "Login admin",
           "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('admin login succeeded', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('adminToken', pm.response.json().token);"] } }],
           "request": {
@@ -284,7 +391,7 @@
                 }
               }
             },
-            "description": "Returns a fresh access token for the new address and signs out your other devices."
+            "description": "Returns 202. A confirmation link is emailed to the NEW address (view it in Mailpit) and a heads-up to the old one; the email changes only after POST /api/auth/confirm-email-change."
           }
         },
         {

@@ -65,6 +65,9 @@ public class JwtService {
                 .claim("userId", user.getId())
                 .claim("name", user.getName())
                 .claim("role", user.getRole())
+                // order-service refuses to create orders while this is false; it is re-read from the database on
+                // every refresh, so verifying an address takes effect at the next token refresh
+                .claim("emailVerified", user.isEmailVerified())
                 .claim("tokenType", tokenType)
                 .id(UUID.randomUUID().toString())
                 .issuedAt(Date.from(now))

@@ -6,6 +6,14 @@ dependencies {
     implementation libs.spring.boot.webmvc
     implementation libs.spring.boot.actuator
     implementation libs.spring.boot.flyway
+    implementation libs.spring.boot.mail
+    // Amazon SES (MAIL_PROVIDER=ses). The lightweight URL-connection HTTP client replaces the default
+    // Apache and Netty clients to keep the 384 MB container small.
+    implementation(libs.awssdk.sesv2) {
+        exclude group: 'software.amazon.awssdk', module: 'apache-client'
+        exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+    }
+    implementation libs.awssdk.url.connection.client
     implementation libs.spring.cloud.eureka.client
     developmentOnly libs.springdoc.webmvc
     implementation libs.jjwt.api

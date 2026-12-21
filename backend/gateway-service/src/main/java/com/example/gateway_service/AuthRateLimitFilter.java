@@ -22,20 +22,22 @@ import reactor.core.publisher.Mono;
 
 /**
  * Slows down guessing on the endpoints that check secrets. Sliding window per client and per group of endpoints:
- * sign-in/registration/Google, account secrets (password, email change, account deletion), and a looser one for
- * token refresh and logout. Counters live in this gateway instance only. Runs before security so it also covers
+ * sign-in/registration/Google (and redeeming emailed links), account secrets (password, email change, account
+ * deletion), endpoints that send mail (forgot password, resend verification: the strictest, so nobody can be mail-bombed
+ * through us), and a looser one for token refresh and logout. Counters live in this gateway instance only. Runs before security so it also covers
  * the public sign-in endpoints.
  */
 @Component
 @Order(-200)
 public class AuthRateLimitFilter implements WebFilter {
-    private enum Group { SIGN_IN, ACCOUNT_SECRETS, SESSION }
+    private enum Group { SIGN_IN, ACCOUNT_SECRETS, SESSION, MAIL }
 
     private final Map<String, Deque<Long>> hits = new ConcurrentHashMap<>();
     private final ObjectMapper objectMapper;
     private final boolean enabled;
     private final int strictMax;
     private final int sessionMax;
+    private final int mailMax;
     private final long windowMillis;
     private final Clock clock;
 
@@ -44,12 +46,14 @@ public class AuthRateLimitFilter implements WebFilter {
             @Value("${app.rate-limit.enabled:true}") boolean enabled,
             @Value("${app.rate-limit.strict-max:15}") int strictMax,
             @Value("${app.rate-limit.session-max:120}") int sessionMax,
+            @Value("${app.rate-limit.mail-max:5}") int mailMax,
             @Value("${app.rate-limit.window-seconds:60}") long windowSeconds) {
-        this(objectMapper, enabled, strictMax, sessionMax, windowSeconds, Clock.systemUTC());
+        this(objectMapper, enabled, strictMax, sessionMax, mailMax, windowSeconds, Clock.systemUTC());
     }
 
-    AuthRateLimitFilter(ObjectMapper objectMapper, boolean enabled, int strictMax, int sessionMax,
+    AuthRateLimitFilter(ObjectMapper objectMapper, boolean enabled, int strictMax, int sessionMax, int mailMax,
             long windowSeconds, Clock clock) {
+        this.mailMax = mailMax;
         this.objectMapper = objectMapper;
         this.enabled = enabled;
         this.strictMax = strictMax;
@@ -62,7 +66,7 @@ public class AuthRateLimitFilter implements WebFilter {
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         Group group = enabled ? groupOf(exchange.getRequest().getMethod(), exchange.getRequest().getURI().getPath()) : null;
         if (group == null) return chain.filter(exchange);
-        long retryAfter = tryAcquire(group.name() + ":" + clientKey(exchange), group == Group.SESSION ? sessionMax : strictMax);
+        long retryAfter = tryAcquire(group.name() + ":" + clientKey(exchange), limitOf(group));
         if (retryAfter == 0) return chain.filter(exchange);
         return tooMany(exchange, retryAfter);
     }
@@ -70,8 +74,12 @@ public class AuthRateLimitFilter implements WebFilter {
     private Group groupOf(HttpMethod method, String path) {
         if (HttpMethod.POST.equals(method)) {
             switch (path) {
-                case "/api/auth/login", "/api/auth/register", "/api/auth/google" -> {
+                case "/api/auth/login", "/api/auth/register", "/api/auth/google", "/api/auth/verify-email",
+                        "/api/auth/reset-password", "/api/auth/confirm-email-change" -> {
                     return Group.SIGN_IN;
+                }
+                case "/api/auth/forgot-password", "/api/auth/resend-verification" -> {
+                    return Group.MAIL;
                 }
                 case "/api/users/me/password", "/api/users/me/email" -> {
                     return Group.ACCOUNT_SECRETS;
@@ -86,6 +94,14 @@ public class AuthRateLimitFilter implements WebFilter {
         }
         if (HttpMethod.DELETE.equals(method) && "/api/users/me".equals(path)) return Group.ACCOUNT_SECRETS;
         return null;
+    }
+
+    private int limitOf(Group group) {
+        return switch (group) {
+            case SESSION -> sessionMax;
+            case MAIL -> mailMax;
+            default -> strictMax;
+        };
     }
 
     /** The first X-Forwarded-For hop (set by the Nginx proxy in front of the gateway), else the socket address. */

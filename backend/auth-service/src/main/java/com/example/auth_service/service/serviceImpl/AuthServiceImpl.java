@@ -10,6 +10,9 @@ import com.example.auth_service.dto.RegisterRequest;
 import com.example.auth_service.dto.UserResponse;
 import com.example.auth_service.entity.AuthProvider;
 import com.example.auth_service.security.GoogleIdTokenVerifier;
+import com.example.auth_service.exception.ApiException;
+import com.example.auth_service.service.EmailVerificationService;
+import com.example.auth_service.support.EmailPolicy;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import com.example.auth_service.entity.RefreshTokenSession;
@@ -47,11 +50,16 @@ private final AuthRepo authRepo;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final GoogleIdTokenVerifier googleVerifier;
+    private final EmailPolicy emailPolicy;
+    private final EmailVerificationService verification;
 
     @Autowired
     public AuthServiceImpl(AuthRepo authRepo, RefreshTokenSessionRepo refreshTokens,
             RefreshTokenRevocationService refreshTokenRevocationService,
-            PasswordEncoder passwordEncoder, JwtService jwtService, GoogleIdTokenVerifier googleVerifier) {
+            PasswordEncoder passwordEncoder, JwtService jwtService, GoogleIdTokenVerifier googleVerifier,
+            EmailPolicy emailPolicy, EmailVerificationService verification) {
+        this.emailPolicy = emailPolicy;
+        this.verification = verification;
         this.googleVerifier = googleVerifier;
         this.authRepo = authRepo;
         this.refreshTokens = refreshTokens;
@@ -62,10 +70,11 @@ private final AuthRepo authRepo;
 
     @Override
     @Transactional
-    public AuthResponse register(RegisterRequest request) {
-        String email = normalizeEmail(request.email());
-        if (authRepo.existsByEmail(email)) {
-            throw new IllegalArgumentException("Email is already registered");
+    public AuthResponse register(RegisterRequest request, String requestedIp) {
+        // trimmed, lower-cased, well-formed, at most 254 characters, not a disposable-mail domain
+        String email = emailPolicy.requireAcceptable(request.email(), "email");
+        if (authRepo.existsByEmailIgnoreCase(email)) {
+            throw ApiException.conflict("Email is already registered", "email", "Email is already registered");
         }
 
         UserAuth user = new UserAuth();
@@ -74,7 +83,9 @@ private final AuthRepo authRepo;
         user.setPassword(passwordEncoder.encode(request.password()));
 
         user.setLastLoginAt(Instant.now());
+        // starts unverified: the user is signed in right away but cannot order until the emailed link is used
         UserAuth savedUser = authRepo.save(user);
+        verification.sendInitial(savedUser, requestedIp);
         return toAuthResponse(savedUser, UUID.randomUUID());
     }
 
@@ -118,6 +129,8 @@ private final AuthRepo authRepo;
                 }
                 // The Google email is verified and matches this account's email: link instead of duplicating.
                 user.setGoogleSubject(identity.subject());
+                // Google only returns verified addresses (the verifier rejects the rest), so this also proves the inbox
+                user.markEmailVerified();
                 if (user.getAvatarUrl() == null) user.setAvatarUrl(safeAvatar(identity.pictureUrl()));
             } else {
                 user = new UserAuth();
@@ -128,6 +141,7 @@ private final AuthRepo authRepo;
                 user.setAuthProvider(AuthProvider.GOOGLE);
                 user.setGoogleSubject(identity.subject());
                 user.setAvatarUrl(safeAvatar(identity.pictureUrl()));
+                user.markEmailVerified(); // Google's email_verified is trusted: no verification mail for these users
             }
         } else if ("ROLE_ADMIN".equals(user.getRole())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator accounts must sign in with their password");
@@ -212,7 +226,7 @@ private final AuthRepo authRepo;
     public AuthResponse currentUser(String email) {
         UserAuth user = authRepo.findByEmail(normalizeEmail(email))
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
-        return new AuthResponse(user.getId(), user.getName(), user.getEmail(), null, null);
+        return new AuthResponse(user.getId(), user.getName(), user.getEmail(), null, null, user.isEmailVerified());
     }
 
     @Override
@@ -235,7 +249,7 @@ private final AuthRepo authRepo;
         session.setExpiresAt(claims.expiresAt());
         refreshTokens.save(session);
         return new AuthResponse(user.getId(), user.getName(), user.getEmail(),
-                jwtService.generateAccessToken(user, familyId), refreshToken);
+                jwtService.generateAccessToken(user, familyId), refreshToken, user.isEmailVerified());
     }
 
     private String hashRefreshToken(String refreshToken) {

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -180,6 +181,63 @@ class OrderServiceIntegrationTest {
             allowCatalogResponse.countDown();
             executor.shutdownNow();
         }
+    }
+
+    // ------------------------------------------------------------------ email verification (JWT claim)
+
+    private static final String ONE_ITEM = "{\"items\":[{\"productId\":77,\"quantity\":1}]}";
+
+    private void stubBook() {
+        when(productCatalogClient.findById(77L)).thenReturn(new ProductDetails(77L, "Book", "Description",
+                new BigDecimal("8.25"), 10, "Publisher", "Books", "Fiction", null));
+    }
+
+    private org.springframework.test.web.servlet.request.RequestPostProcessor tokenWith(Boolean emailVerified) {
+        return jwt().authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER"))
+                .jwt(token -> {
+                    token.subject("buyer@example.com").claim("name", "Buyer").claim("userId", 5);
+                    if (emailVerified != null) token.claim("emailVerified", emailVerified);
+                });
+    }
+
+    @Test
+    void anUnverifiedEmailCannotPlaceAnOrderEvenWithAValidSignedToken() throws Exception {
+        stubBook();
+        clearInvocations(productCatalogClient); // the mock is shared with the other tests
+        long outboxBefore = outboxEvents.count();
+        mockMvc.perform(post("/api/orders").with(tokenWith(false)).contentType(MediaType.APPLICATION_JSON).content(ONE_ITEM))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Verify your email")))
+                .andExpect(jsonPath("$.traceId").exists())
+                .andExpect(jsonPath("$.fieldErrors").isArray());
+        // also with an Idempotency-Key, and nothing was created or published
+        mockMvc.perform(post("/api/orders").with(tokenWith(false)).header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(ONE_ITEM))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+        assertThat(outboxEvents.count()).isEqualTo(outboxBefore);
+        verify(productCatalogClient, times(0)).findById(any());
+    }
+
+    @Test
+    void aVerifiedEmailCanOrderAndSoCanATokenIssuedBeforeVerificationExisted() throws Exception {
+        stubBook();
+        mockMvc.perform(post("/api/orders").with(tokenWith(true)).contentType(MediaType.APPLICATION_JSON).content(ONE_ITEM))
+                .andExpect(status().isCreated());
+        // no claim at all: issued before this feature, when every existing account was marked verified
+        mockMvc.perform(post("/api/orders").with(tokenWith(null)).contentType(MediaType.APPLICATION_JSON).content(ONE_ITEM))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void anUnverifiedUserCanStillUseTheCartAndReadTheirOrders() throws Exception {
+        stubBook();
+        mockMvc.perform(post("/api/cart/items").with(tokenWith(false)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":77,\"quantity\":1}"))
+                .andExpect(status().is2xxSuccessful());
+        mockMvc.perform(get("/api/cart").with(tokenWith(false))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/orders").with(tokenWith(false))).andExpect(status().isOk());
     }
 
     private MvcResult createOrder(UUID key, String request) throws Exception {

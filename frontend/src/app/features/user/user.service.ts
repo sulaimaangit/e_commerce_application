@@ -1,7 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
 import { ApiClient } from '../../core/services/api-client.service';
-import { AuthResult } from '../auth/auth.models';
 import {
   AddressInput,
   AdminUserDetail,
@@ -25,9 +24,12 @@ export class UserService {
   updateProfile(input: ProfileUpdate) {
     return this.api.patch<UserProfile>('/users/me', input);
   }
-  /** Returns a fresh access token, because the email is the token's subject. */
+  /**
+   * Starts an email change: a confirmation link is sent to the NEW address and nothing changes until it is clicked
+   * (the old address keeps working meanwhile).
+   */
   changeEmail(newEmail: string, currentPassword: string) {
-    return this.api.post<AuthResult>('/users/me/email', { newEmail, currentPassword });
+    return this.api.post<{ message: string }>('/users/me/email', { newEmail, currentPassword });
   }
   /** {@code currentPassword} is omitted for a Google-only account setting its first password. */
   changePassword(newPassword: string, currentPassword?: string) {

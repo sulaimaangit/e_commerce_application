@@ -11,6 +11,8 @@ import {
   clearApiFieldErrors,
   serverFieldError,
 } from '../../core/forms/api-field-errors';
+import { emailErrorMessage, emailValidator, normaliseEmail } from '../../core/forms/email.validator';
+import { ToastService } from '../../core/services/toast.service';
 
 @Component({
   selector: 'app-register-page',
@@ -23,12 +25,13 @@ export class RegisterPageComponent {
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(AuthService);
   private readonly flow = inject(SignInFlow);
+  private readonly toast = inject(ToastService);
   readonly pending = signal(false);
   readonly error = signal('');
   readonly showPassword = signal(false);
   readonly form = this.fb.nonNullable.group({
     name: ['', Validators.required],
-    email: ['', [Validators.required, Validators.email]],
+    email: ['', [Validators.required, emailValidator()]],
     password: ['', [Validators.required, Validators.minLength(8)]],
   });
   showError(name: 'name' | 'email' | 'password'): boolean {
@@ -36,6 +39,7 @@ export class RegisterPageComponent {
     return c.invalid && (c.touched || c.dirty);
   }
   fieldError(name: 'name' | 'email' | 'password', fallback: string): string {
+    if (name === 'email') return emailErrorMessage(this.form.controls.email);
     return serverFieldError(this.form.controls[name], fallback);
   }
   submit(): void {
@@ -43,8 +47,12 @@ export class RegisterPageComponent {
     if (this.form.invalid || this.pending()) return;
     clearApiFieldErrors(this.form);
     this.pending.set(true);
-    this.service.register(this.form.getRawValue()).subscribe({
-      next: (result) => this.finish(result),
+    const { name, email, password } = this.form.getRawValue();
+    this.service.register({ name: name.trim(), email: normaliseEmail(email), password }).subscribe({
+      next: (result) => {
+        this.toast.show('Welcome to RigForge! We sent a link to your email: verify it to place orders.');
+        this.finish(result);
+      },
       error: (e) => {
         const mapped = applyApiFieldErrors(this.form, e);
         this.error.set(mapped ? '' : apiErrorMessage(e, 'We could not create your account.'));

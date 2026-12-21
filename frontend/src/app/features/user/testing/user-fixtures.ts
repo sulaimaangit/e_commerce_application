@@ -13,6 +13,7 @@ export const profile = (over: Partial<UserProfile> = {}): UserProfile => ({
   createdAt: '2026-01-10T18:40:00Z',
   lastLoginAt: '2026-01-12T05:00:00Z',
   version: 3,
+  emailVerified: true,
   ...over,
 });
 

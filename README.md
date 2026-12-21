@@ -146,7 +146,7 @@ Signed-in customers manage their account at `/user/account`: **Profile** (name, 
 | Endpoint | Who | Notes |
 |---|---|---|
 | `GET` / `PATCH /api/users/me` | signed in | `PATCH` sends the `version` it loaded; a concurrent edit returns `409` |
-| `POST /api/users/me/email` | password accounts | `{newEmail, currentPassword}`; returns a fresh access token and signs out the other devices |
+| `POST /api/users/me/email` | password accounts | `{newEmail, currentPassword}` → `202`. Sends a confirmation link to the **new** address (and a heads-up to the old one); the email changes only when the link is clicked. See [Email](#email-verification-password-reset-and-mail) |
 | `POST /api/users/me/password` | signed in | 8–72 characters with a letter and a digit, different from the current one. A Google-only account sets its first password without `currentPassword`. Other sessions are revoked, this one stays |
 | `GET /api/users/states` | signed in | the fixed list of states and union territories used by the address forms |
 | `GET` / `POST /api/users/me/addresses`, `PUT` / `DELETE …/{id}`, `POST …/{id}/default` | signed in | up to 10 per account, exactly one default, the PIN code is six digits not starting with 0; another user's id is a `404` |
@@ -157,9 +157,52 @@ Things to know:
 
 - The password, refresh tokens and the Google subject are never returned by any endpoint.
 - Access tokens carry a session id so "sign out my other devices" can keep the current one. A deactivated user's access token stays valid on the other services for up to 15 minutes (its lifetime); auth-service itself refuses it at once.
-- Orders, carts and payments are keyed by email, so after an **email change** earlier orders stay linked to the old address. The new address is switched to after password confirmation only; sending a verification email first is a TODO.
+- Orders, carts and payments are keyed by email, so after an **email change** earlier orders stay linked to the old address. The change itself needs the confirmation link sent to the new address, and ends every session (the access tokens carry the old email).
 - The bootstrap administrator (`ADMIN_EMAIL`) cannot change its email or deactivate itself, because the next restart would create it again.
 - Checkout lists the saved addresses with the default preselected, and can save a newly typed one. The order keeps its own copy (a snapshot) of the address, and order-service never calls auth-service.
+
+## Email: verification, password reset and mail delivery
+
+Accounts must prove they own their email address before they can **place orders**. Unverified users can still browse, fill a cart and edit their profile. The rule is enforced by order-service from a signed `emailVerified` claim in the access token, not only by the UI: `POST /api/orders` answers `403` with code `EMAIL_NOT_VERIFIED`. Every account that existed before this feature (and the bootstrap administrator) was marked verified by the migration; Google sign-in (currently disabled) creates verified accounts, because Google's `email_verified` is trusted.
+
+| What | Endpoint | Notes |
+|---|---|---|
+| Verify | `POST /api/auth/verify-email` `{token}` | public; the link is `APP_BASE_URL/auth/verify-email?token=…`, valid 24 h, single use |
+| Resend verification | `POST /api/auth/resend-verification` | signed in; at most 1 per 60 s and 5 per day per user, `429` with `Retry-After` beyond that |
+| Forgot password | `POST /api/auth/forgot-password` `{email}` | **always `200` with the same body** whether or not the address has an account; link valid 30 min, single use; per-account limit of 3 mails an hour (extra requests are silently skipped) |
+| Reset password | `POST /api/auth/reset-password` `{token,newPassword}` | same password rules as everywhere; revokes **every** refresh-token family, sends a "password changed" notice, and counts as proof of the inbox (the address becomes verified) |
+| Change email | `POST /api/users/me/email` then `POST /api/auth/confirm-email-change` `{token}` | the link goes to the **new** address, a notice to the old one; the old address keeps working until the link is clicked, which signs the user out everywhere |
+
+Tokens are 32 random bytes (URL-safe base64). **Only the SHA-256 hash is stored** (`email_token` table), a token is redeemed with one atomic `UPDATE` so two simultaneous clicks cannot both succeed, and an unknown, expired, used or wrong-purpose token all give the same `400 INVALID_TOKEN`. A nightly job (03:30 Asia/Kolkata) deletes tokens that expired or were used more than 7 days ago. The gateway adds a per-IP limit on top (5 requests a minute for the endpoints that send mail).
+
+Addresses are trimmed and lower-cased, must look like an email address, are at most 254 characters, are unique ignoring case, and are refused when they belong to a disposable-mail domain (`app.auth.disposable-domains`, a comma-separated list with a small default; set it empty to turn the check off). Signing in or asking for a password reset is never blocked because of the domain.
+
+### See the emails locally (Mailpit)
+
+`docker compose up` starts [Mailpit](https://mailpit.axllent.org/), a fake mail server. Everything the app sends is caught there and **nothing leaves your machine**. Open the inbox at **http://127.0.0.1:8025**, register a new account, and click the link in the "Verify your email for RigForge" message. The inbox is only reachable from this computer.
+
+### Configuration
+
+All of it is environment variables for auth-service (see `backend/.env.example`; no real secret belongs in a committed file):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APP_BASE_URL` | `http://localhost:4200` | public address of the site; links in emails point here |
+| `MAIL_PROVIDER` | `smtp` | `smtp` or `ses` |
+| `MAIL_FROM` | `RigForge <no-reply@rigforge.local>` | the From header (for SES it must be a verified identity) |
+| `SMTP_HOST` / `SMTP_PORT` | `mailpit` / `1025` | the SMTP server |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | empty | only if the server needs a login |
+| `SMTP_STARTTLS` | `false` | turn on for a real relay |
+| `AWS_REGION` | empty | the SES region (`MAIL_PROVIDER=ses`) |
+
+Mail is sent in the background after the database transaction commits, with up to three attempts, so a mail outage can never make registration or a reset request fail. Failures are logged with the kind of mail, the user id and a trace id; **tokens, links and addresses are never logged**.
+
+### Switching to Amazon SES on AWS
+
+1. In the SES console (in your chosen region) **verify your sending domain** (add the DKIM and SPF records it shows to your DNS), and optionally a custom MAIL FROM domain.
+2. **Request production access.** New SES accounts are in the sandbox and can only send to verified addresses until AWS grants it.
+3. Give the auth-service's runtime an **IAM role** that allows `ses:SendEmail` (and `ses:SendRawEmail`) on your identity. The AWS SDK finds its credentials through the default provider chain (task or instance role, environment, or profile): there is no access key to configure or commit.
+4. Set `MAIL_PROVIDER=ses`, `AWS_REGION=<region>`, `MAIL_FROM="RigForge <no-reply@your-domain>"` and `APP_BASE_URL=https://your-domain`, then restart only auth-service. `backend/.env.aws.example` has these as placeholders.
 
 ## API quick start
 
@@ -173,7 +216,7 @@ Order creation (`POST /api/orders`) and payment-intent creation (`POST /api/paym
 
 The user and category list endpoints accept optional `page` (default `0`) and `size` (default `100`, maximum `100`) query parameters. Responses remain JSON arrays; request later pages by incrementing `page`. The admin sales report at `GET /api/sales` returns completed-order count and gross revenue in INR, plus a separate count of cancelled orders. Only `CONFIRMED`, `PACKED`, `SHIPPED`, and `DELIVERED` orders contribute to revenue.
 
-The gateway applies an in-memory sliding-window limit per client address (`app.rate-limit.*`): 15 requests a minute to the sensitive endpoints (sign-in: login, register and Google; account secrets: password change, email change and account deactivation) and 120 a minute to refresh and logout. Over the limit the gateway answers `429` with `Retry-After` in the shared error format. The counters live in the gateway process, so they are per instance. The client address is the first `X-Forwarded-For` hop when present, so deployments must put the gateway behind a trusted proxy that sets it (or move rate limiting to that edge).
+The gateway applies an in-memory sliding-window limit per client address (`app.rate-limit.*`): 15 requests a minute to the sensitive endpoints (sign-in: login, register, Google and redeeming emailed links; account secrets: password change, email change and account deactivation), **5 a minute to the endpoints that send mail** (forgot password, resend verification) and 120 a minute to refresh and logout. Over the limit the gateway answers `429` with `Retry-After` in the shared error format. The counters live in the gateway process, so they are per instance. The client address is the first `X-Forwarded-For` hop when present, so deployments must put the gateway behind a trusted proxy that sets it (or move rate limiting to that edge).
 
 1. Run **Auth → Register buyer**. It creates a new buyer email and stores the access token. Normal registration creates `ROLE_USER`.
 2. Set the Postman `adminEmail` and `adminPassword` variables to `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `backend/.env`, then run **Auth → Login admin** to store the admin token.

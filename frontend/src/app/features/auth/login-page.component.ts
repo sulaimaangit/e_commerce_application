@@ -11,6 +11,7 @@ import {
   clearApiFieldErrors,
   serverFieldError,
 } from '../../core/forms/api-field-errors';
+import { emailErrorMessage, emailValidator, normaliseEmail } from '../../core/forms/email.validator';
 
 @Component({
   selector: 'app-login-page',
@@ -28,7 +29,7 @@ export class LoginPageComponent {
   readonly error = signal('');
   readonly showPassword = signal(false);
   readonly form = this.fb.nonNullable.group({
-    email: ['', [Validators.required, Validators.email]],
+    email: ['', [Validators.required, emailValidator()]],
     password: ['', Validators.required],
   });
   showError(name: 'email' | 'password'): boolean {
@@ -36,6 +37,7 @@ export class LoginPageComponent {
     return control.invalid && (control.touched || control.dirty);
   }
   fieldError(name: 'email' | 'password', fallback: string): string {
+    if (name === 'email') return emailErrorMessage(this.form.controls.email);
     return serverFieldError(this.form.controls[name], fallback);
   }
   submit(): void {
@@ -44,7 +46,8 @@ export class LoginPageComponent {
     clearApiFieldErrors(this.form);
     this.pending.set(true);
     this.error.set('');
-    this.authService.login(this.form.getRawValue()).subscribe({
+    const { email, password } = this.form.getRawValue();
+    this.authService.login({ email: normaliseEmail(email), password }).subscribe({
       next: (result) => this.finish(result),
       error: (e) => {
         const mapped = applyApiFieldErrors(this.form, e);

@@ -15,6 +15,11 @@ export const authTokenInterceptor: HttpInterceptorFn = (request, next) => {
     '/api/auth/config',
     '/api/auth/refresh',
     '/api/auth/logout',
+    // opened from emails, with or without a session; a stale bearer token must not turn them into a 401
+    '/api/auth/verify-email',
+    '/api/auth/forgot-password',
+    '/api/auth/reset-password',
+    '/api/auth/confirm-email-change',
   ].includes(path)) {
     return next(request);
   }

@@ -9,6 +9,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.example.auth_service.entity.AccountStatus;
 import com.example.auth_service.entity.UserAuth;
 import com.example.auth_service.repository.AuthRepo;
+import com.example.auth_service.repository.EmailTokenRepo;
+import com.example.auth_service.service.EmailTokenService;
+import java.time.Instant;
 import com.example.auth_service.repository.RefreshTokenSessionRepo;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,7 +35,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(GoogleTestConfig.class)
+@Import({GoogleTestConfig.class, RecordingMailConfig.class})
 public abstract class AuthIntegrationBase {
     public static final String BOOTSTRAP_EMAIL = "root@rigforge.test";
     public static final String PASSWORD = "StrongPass123";
@@ -57,6 +60,9 @@ public abstract class AuthIntegrationBase {
         registry.add("eureka.client.enabled", () -> false);
         registry.add("app.google.client-id", () -> GoogleTestTokens.CLIENT_ID);
         registry.add("app.bootstrap-admin.email", () -> BOOTSTRAP_EMAIL);
+        registry.add("app.mail.async", () -> false);          // send inline so tests can read the mail at once
+        registry.add("app.mail.retry-backoff-ms", () -> 0);
+        registry.add("app.base-url", () -> "https://shop.rigforge.test");
     }
 
     @Autowired protected MockMvc mvc;
@@ -64,6 +70,9 @@ public abstract class AuthIntegrationBase {
     @Autowired protected AuthRepo users;
     @Autowired protected RefreshTokenSessionRepo sessions;
     @Autowired protected PasswordEncoder encoder;
+    @Autowired protected RecordingMailSender mail;
+    @Autowired protected EmailTokenRepo emailTokens;
+    @Autowired protected org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     /** A signed-in browser session: the access token and the refresh cookie value. */
     public record Session(Long userId, String email, String token, String refreshCookie) { }
@@ -135,6 +144,48 @@ public abstract class AuthIntegrationBase {
     protected int refreshStatus(Session session) throws Exception {
         return mvc.perform(post("/api/auth/refresh").header("X-Requested-With", "XMLHttpRequest")
                 .cookie(new Cookie("refreshToken", session.refreshCookie()))).andReturn().getResponse().getStatus();
+    }
+
+    /** A public (no sign-in) JSON POST, as a link opened from an email would make. */
+    protected ResultActions ANON_POST(String path, String body) throws Exception {
+        return mvc.perform(post(path).contentType("application/json").content(body));
+    }
+
+    protected static String tokenBody(String token) {
+        return "{\"token\":\"" + token + "\"}";
+    }
+
+    /** The claims of an access token, read without verifying it (tests only). */
+    protected JsonNode claims(String accessToken) throws Exception {
+        byte[] payload = java.util.Base64.getUrlDecoder().decode(accessToken.split("\\.")[1]);
+        return json.readTree(payload);
+    }
+
+    /** Pretends the user's emailed tokens of one kind were issued {@code seconds} ago (created_at is not updatable via JPA). */
+    protected void ageTokens(Long userId, String purpose, int seconds) {
+        jdbc.update("UPDATE email_token SET created_at = created_at - make_interval(secs => ?) WHERE user_id = ? AND purpose = ?",
+                seconds, userId, purpose);
+    }
+
+    /** Makes an emailed token look expired, as if the user had waited too long. */
+    protected void expire(String rawToken) {
+        var token = emailTokens.findByTokenHash(EmailTokenService.hash(rawToken)).orElseThrow();
+        token.setExpiresAt(Instant.now().minusSeconds(5));
+        emailTokens.save(token);
+    }
+
+    /** Completes the emailed verification link for a user, as clicking it would. */
+    protected void verifyEmail(String email) throws Exception {
+        mvc.perform(post("/api/auth/verify-email").contentType("application/json")
+                .content("{\"token\":\"" + mail.tokenOf(email, "VERIFY_EMAIL") + "\"}")).andReturn();
+    }
+
+    /** A registered customer whose email has been verified, with a fresh sign-in (so the token says so). */
+    protected Session newVerifiedCustomer() throws Exception {
+        String email = uniqueEmail("ver");
+        register("Verified Customer", email);
+        verifyEmail(email);
+        return login(email, PASSWORD);
     }
 
     protected void deactivateDirectly(String email) {

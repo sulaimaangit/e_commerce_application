@@ -49,6 +49,25 @@ export class AuthService {
   config() {
     return this.api.get<{ googleEnabled: boolean; googleClientId: string }>('/auth/config');
   }
+  /** Redeems the link from the verification email (public: it is opened from an email). */
+  verifyEmail(token: string) {
+    return this.api.post<{ verified: boolean; email: string }>('/auth/verify-email', { token });
+  }
+  /** Sends the signed-in user another verification email. */
+  resendVerification() {
+    return this.api.post<{ alreadyVerified: boolean; cooldownSeconds: number }>('/auth/resend-verification', {});
+  }
+  /** Always succeeds (200) whether or not the address has an account, so it cannot be used to find accounts. */
+  forgotPassword(email: string) {
+    return this.api.post<{ message: string }>('/auth/forgot-password', { email });
+  }
+  resetPassword(token: string, newPassword: string) {
+    return this.api.post<{ message: string }>('/auth/reset-password', { token, newPassword });
+  }
+  /** Completes an email change from the link sent to the new address. */
+  confirmEmailChange(token: string) {
+    return this.api.post<{ email: string }>('/auth/confirm-email-change', { token });
+  }
   me() {
     return this.api.get<AuthResult>('/auth/me');
   }

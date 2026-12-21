@@ -8,6 +8,7 @@ public class ApiException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
     private final List<ApiErrorResponse.FieldError> fieldErrors;
+    private long retryAfterSeconds;
 
     public ApiException(HttpStatus status, String code, String message, List<ApiErrorResponse.FieldError> fieldErrors) {
         super(message);
@@ -43,6 +44,20 @@ public class ApiException extends RuntimeException {
                 List.of(new ApiErrorResponse.FieldError(field, fieldMessage)));
     }
 
+    /** 429 with the number of seconds after which the same request may be repeated. */
+    public static ApiException tooManyRequests(String message, long retryAfterSeconds) {
+        ApiException exception = new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", message, List.of());
+        exception.retryAfterSeconds = Math.max(1, retryAfterSeconds);
+        return exception;
+    }
+
+    /** 400 for a link that is unknown, expired, already used, or of the wrong kind (deliberately not told apart). */
+    public static ApiException invalidLink() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOKEN",
+                "This link is invalid or has expired. Request a new one and try again.", List.of());
+    }
+
+    public long retryAfterSeconds() { return retryAfterSeconds; }
     public HttpStatus status() { return status; }
     public String code() { return code; }
     public List<ApiErrorResponse.FieldError> fieldErrors() { return fieldErrors; }
