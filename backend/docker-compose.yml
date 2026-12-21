@@ -122,12 +122,44 @@ services:
       AUTH_REFRESH_COOKIE_SECURE: ${AUTH_REFRESH_COOKIE_SECURE:-false}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # Email (verification, password reset). Locally everything goes to Mailpit: http://127.0.0.1:8025
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:4200}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      MAIL_FROM: ${MAIL_FROM:-RigForge <no-reply@rigforge.local>}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      AWS_REGION: ${AWS_REGION:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       registry-service:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+        required: false # not needed when MAIL_PROVIDER=ses
+
+  # Catches every email the app sends while developing (verification and password-reset links).
+  # SMTP is only reachable from the compose network; the web inbox is bound to this machine only.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *json-logging
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_UI_BIND_ADDR: 0.0.0.0:8025
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
   gateway-service:
     <<: *java-service

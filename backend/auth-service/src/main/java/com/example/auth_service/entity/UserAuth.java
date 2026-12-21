@@ -62,6 +62,16 @@ public class UserAuth {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    /**
+     * Whether the owner has proved they control {@link #email}. Unverified accounts can browse, fill a cart and edit
+     * their profile, but cannot place orders. Accounts that existed before verification was introduced are verified.
+     */
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified = false;
+
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     /** Optimistic lock: concurrent edits of the same account fail instead of overwriting each other. */
     @Version
     private Long version;
@@ -71,6 +81,14 @@ public class UserAuth {
 
     public boolean isActive() {
         return status == AccountStatus.ACTIVE;
+    }
+
+    /** Marks the address as proven (idempotent). */
+    public void markEmailVerified() {
+        if (!emailVerified) {
+            emailVerified = true;
+            emailVerifiedAt = Instant.now();
+        }
     }
 
     public boolean hasPassword() {

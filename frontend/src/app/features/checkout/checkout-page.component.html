@@ -99,8 +99,23 @@
           <p class="total">
             <span>Total</span><strong>{{ value.totalAmount | currency: 'INR' }}</strong>
           </p>
+          @if (unverified()) {
+            <div class="verify-notice" role="alert">
+              <strong>Verify your email to place this order.</strong>
+              <span>We sent a link to {{ email() }}. Open it, then come back here.</span>
+              <span class="verify-actions">
+                <button class="button button-secondary" type="button" (click)="verification.resend()"
+                  [disabled]="verification.sending() || verification.cooldown() > 0">
+                  {{ verification.cooldown() > 0 ? 'Resend in ' + verification.cooldown() + 's' : 'Resend email' }}
+                </button>
+                <button class="button button-secondary" type="button" (click)="checkVerified()" [disabled]="checking()">
+                  I've verified it
+                </button>
+              </span>
+            </div>
+          }
           @if (error()) { <p class="error-text" role="alert">{{ error() }}</p> }
-          <button class="button" type="submit" [disabled]="pending()">
+          <button class="button" type="submit" [disabled]="pending() || unverified()">
             {{ pending() ? 'Placing order…' : 'Place order' }}
           </button>
           <p class="hint">Payment is prepared by the backend after order placement.</p>

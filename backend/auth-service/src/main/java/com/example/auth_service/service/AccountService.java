@@ -1,18 +1,21 @@
 package com.example.auth_service.service;
 
-import com.example.auth_service.dto.AuthTokenResponse;
 import com.example.auth_service.dto.DeactivateRequest;
 import com.example.auth_service.dto.EmailChangeRequest;
 import com.example.auth_service.dto.PasswordChangeRequest;
 import com.example.auth_service.dto.ProfileResponse;
 import com.example.auth_service.dto.ProfileUpdateRequest;
 import com.example.auth_service.entity.AccountStatus;
+import com.example.auth_service.entity.EmailToken;
+import com.example.auth_service.entity.EmailTokenPurpose;
 import com.example.auth_service.entity.RefreshTokenStatus;
 import com.example.auth_service.entity.UserAuth;
 import com.example.auth_service.exception.ApiException;
+import com.example.auth_service.mail.AccountMailer;
 import com.example.auth_service.repository.AuthRepo;
 import com.example.auth_service.repository.RefreshTokenSessionRepo;
 import com.example.auth_service.security.JwtService;
+import com.example.auth_service.support.EmailPolicy;
 import com.example.auth_service.support.PasswordPolicy;
 import com.example.auth_service.support.PhoneNumbers;
 import java.net.URI;
@@ -41,10 +44,17 @@ public class AccountService {
     private final PasswordEncoder encoder;
     private final JwtService jwt;
     private final AuditService audit;
+    private final EmailTokenService tokens;
+    private final AccountMailer mailer;
+    private final EmailPolicy emailPolicy;
     private final String bootstrapEmail;
 
     public AccountService(AuthRepo users, RefreshTokenSessionRepo sessions, PasswordEncoder encoder, JwtService jwt,
-            AuditService audit, @Value("${app.bootstrap-admin.email:}") String bootstrapEmail) {
+            AuditService audit, EmailTokenService tokens, AccountMailer mailer, EmailPolicy emailPolicy,
+            @Value("${app.bootstrap-admin.email:}") String bootstrapEmail) {
+        this.tokens = tokens;
+        this.mailer = mailer;
+        this.emailPolicy = emailPolicy;
         this.users = users;
         this.sessions = sessions;
         this.encoder = encoder;
@@ -103,13 +113,14 @@ public class AccountService {
     }
 
     /**
-     * Switches the sign-in email after the password is confirmed.
-     * TODO: there is no email delivery yet; once there is, send a confirmation link to the new address and apply
-     * the change only after it is clicked.
-     * Note that orders, carts and payments in other services are keyed by email, so history made under the old
-     * address is not carried over.
+     * Starts an email change. The password is confirmed, then a confirmation link goes to the NEW address and a
+     * heads-up to the old one. Nothing changes until the link is clicked, and the old address keeps working until
+     * then. Asking again replaces the earlier pending link.
+     *
+     * <p>Note that orders, carts and payments in other services are keyed by email, so history made under the old
+     * address is not carried over once the change is confirmed.
      */
-    public AuthTokenResponse changeEmail(Long userId, UUID sessionId, EmailChangeRequest request) {
+    public void requestEmailChange(Long userId, EmailChangeRequest request, String requestedIp) {
         UserAuth user = requireActive(userId);
         if (!user.hasPassword()) {
             throw ApiException.forbidden("This account signs in with Google, so its email can't be changed here");
@@ -118,7 +129,7 @@ public class AccountService {
             throw ApiException.forbidden("The administrator email is set by server configuration and can't be changed here");
         }
         requirePassword(user, request.currentPassword(), "currentPassword");
-        String newEmail = request.newEmail().trim().toLowerCase(Locale.ROOT);
+        String newEmail = emailPolicy.requireAcceptable(request.newEmail(), "newEmail");
         if (newEmail.equals(user.getEmail())) {
             throw ApiException.invalid("That is already your email address", "newEmail", "That is already your email address");
         }
@@ -126,13 +137,34 @@ public class AccountService {
             throw ApiException.conflict("An account with this email already exists", "newEmail",
                     "An account with this email already exists");
         }
+        EmailTokenService.Issued issued = tokens.issue(user, EmailTokenPurpose.CHANGE_EMAIL, newEmail, requestedIp);
+        mailer.sendConfirmNewEmail(user, newEmail, issued.rawToken());
+        mailer.sendEmailChangeRequested(user, newEmail);
+        audit.record(userId, userId, user.getEmail(), "EMAIL_CHANGE_REQUESTED", "To: " + newEmail);
+    }
+
+    /**
+     * Completes an email change from the link sent to the new address. The new address is checked again (someone may
+     * have registered it meanwhile). The link proves control of the new inbox, so the address becomes verified, and
+     * every session ends: the access tokens carry the old email, so everyone signs in again with the new one.
+     */
+    public String confirmEmailChange(String rawToken) {
+        EmailToken token = tokens.redeem(rawToken, EmailTokenPurpose.CHANGE_EMAIL).orElseThrow(ApiException::invalidLink);
+        UserAuth user = users.findByIdForUpdate(token.getUserId()).orElseThrow(ApiException::invalidLink);
+        if (!user.isActive() || token.getNewEmail() == null) throw ApiException.invalidLink();
+        if (user.getEmail().equalsIgnoreCase(bootstrapEmail)) throw ApiException.invalidLink();
+        String newEmail = token.getNewEmail();
+        if (users.existsByEmailIgnoreCase(newEmail)) {
+            throw ApiException.conflict("An account with this email already exists");
+        }
         String oldEmail = user.getEmail();
         user.setEmail(newEmail);
+        user.markEmailVerified();
         users.saveAndFlush(user);
-        revokeOtherSessions(userId, sessionId);
-        audit.record(userId, userId, newEmail, "EMAIL_CHANGED", oldEmail + " -> " + newEmail);
-        String token = sessionId == null ? jwt.generateAccessToken(user) : jwt.generateAccessToken(user, sessionId);
-        return new AuthTokenResponse(user.getId(), user.getName(), user.getEmail(), token);
+        tokens.invalidateOutstanding(user.getId(), EmailTokenPurpose.CHANGE_EMAIL);
+        revokeOtherSessions(user.getId(), null);
+        audit.record(user.getId(), user.getId(), newEmail, "EMAIL_CHANGED", oldEmail + " -> " + newEmail);
+        return newEmail;
     }
 
     public void changePassword(Long userId, UUID sessionId, PasswordChangeRequest request) {
@@ -150,6 +182,7 @@ public class AccountService {
         users.saveAndFlush(user);
         revokeOtherSessions(userId, sessionId);
         audit.record(userId, userId, user.getEmail(), hadPassword ? "PASSWORD_CHANGED" : "PASSWORD_SET", null);
+        mailer.sendPasswordChanged(user);
     }
 
     /** Soft delete: the account, its orders and payments stay; it can no longer sign in and every session ends. */

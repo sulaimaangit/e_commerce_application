@@ -88,4 +88,18 @@ describe('authTokenInterceptor', () => {
     expect(received).not.toHaveProperty('fields');
     expect(TestBed.inject(ToastService).reference()).toBe('');
   });
+
+  it('does not attach the bearer token to the public email-link endpoints', () => {
+    TestBed.inject(AuthState).setSession({ id: 1, name: 'T', email: 't@example.com', token: 'stale-access-token' });
+    for (const path of ['/api/auth/verify-email', '/api/auth/forgot-password', '/api/auth/reset-password', '/api/auth/confirm-email-change']) {
+      http.post(path, {}).subscribe();
+      const request = httpTesting.expectOne(path);
+      expect(request.request.headers.has('Authorization')).toBe(false); // a stale token would turn these into a 401
+      request.flush({});
+    }
+    http.post('/api/auth/resend-verification', {}).subscribe(); // this one does need the session
+    const resend = httpTesting.expectOne('/api/auth/resend-verification');
+    expect(resend.request.headers.get('Authorization')).toBe('Bearer stale-access-token');
+    resend.flush({});
+  });
 });

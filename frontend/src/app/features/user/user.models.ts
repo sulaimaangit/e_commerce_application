@@ -12,6 +12,8 @@ export interface UserProfile {
   createdAt: string;
   lastLoginAt: string | null;
   version: number;
+  /** Whether the owner has confirmed they control the address (needed to place orders). */
+  emailVerified: boolean;
 }
 
 export interface ProfileUpdate {

@@ -12,7 +12,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"eureka.client.enabled=false", "app.rate-limit.strict-max=3", "app.rate-limit.session-max=5",
-                "app.rate-limit.window-seconds=60"})
+                "app.rate-limit.mail-max=2", "app.rate-limit.window-seconds=60"})
 class AuthRateLimitIntegrationTest {
     @LocalServerPort int port;
 
@@ -73,5 +73,31 @@ class AuthRateLimitIntegrationTest {
         }
         assertThat(send("POST", "/api/auth/refresh", ip).statusCode()).isEqualTo(429);
         assertThat(send("POST", "/api/auth/login", ip).statusCode()).isNotEqualTo(429);
+    }
+
+    @Test
+    void endpointsThatSendMailShareTheStrictestLimitSoNobodyCanBeMailBombed() throws Exception {
+        String ip = "203.0.113.200";
+        assertThat(send("POST", "/api/auth/forgot-password", ip).statusCode()).isNotEqualTo(429);
+        assertThat(send("POST", "/api/auth/resend-verification", ip).statusCode()).isNotEqualTo(429); // same group
+        HttpResponse<String> limited = send("POST", "/api/auth/forgot-password", ip);
+        assertThat(limited.statusCode()).isEqualTo(429);
+        assertThat(limited.headers().firstValue("Retry-After")).isPresent();
+        assertThat(limited.body()).contains("\"code\":\"RATE_LIMITED\"", "\"path\":\"/api/auth/forgot-password\"");
+        assertThat(send("POST", "/api/auth/resend-verification", ip).statusCode()).isEqualTo(429);
+        // other clients and other groups are unaffected
+        assertThat(send("POST", "/api/auth/forgot-password", "198.51.100.77").statusCode()).isNotEqualTo(429);
+        assertThat(send("POST", "/api/auth/login", ip).statusCode()).isNotEqualTo(429);
+    }
+
+    @Test
+    void redeemingEmailedLinksSharesTheSignInLimit() throws Exception {
+        String ip = "203.0.113.210";
+        String[] paths = {"/api/auth/verify-email", "/api/auth/reset-password", "/api/auth/confirm-email-change"};
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThat(send("POST", paths[attempt], ip).statusCode()).as(paths[attempt]).isNotEqualTo(429);
+        }
+        assertThat(send("POST", "/api/auth/reset-password", ip).statusCode()).isEqualTo(429);
+        assertThat(send("POST", "/api/auth/login", ip).statusCode()).isEqualTo(429);
     }
 }

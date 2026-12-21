@@ -1,5 +1,5 @@
 import { CurrencyPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { catchError, forkJoin, of } from 'rxjs';
 import { Router, RouterLink } from '@angular/router';
@@ -8,6 +8,7 @@ import { AuthState } from '../../core/services/auth-state.service';
 import { applyApiFieldErrors, clearApiFieldErrors, serverFieldError } from '../../core/forms/api-field-errors';
 import { CartService } from '../cart/cart.service';
 import { ToastService } from '../../core/services/toast.service';
+import { EmailVerification } from '../auth/email-verification.service';
 import { OrderService } from '../orders/order.service';
 import { SavedAddress } from '../user/user.models';
 import { UserService } from '../user/user.service';
@@ -34,6 +35,11 @@ export class CheckoutPageComponent implements OnInit {
   private readonly auth = inject(AuthState);
   private readonly users = inject(UserService);
   private readonly toast = inject(ToastService);
+  readonly verification = inject(EmailVerification);
+  /** Ordering needs a verified email. The server enforces it too; this just explains it instead of failing. */
+  readonly unverified = computed(() => !this.auth.isEmailVerified());
+  readonly email = computed(() => this.auth.user()?.email ?? '');
+  readonly checking = signal(false);
 
   readonly paymentChoices = PAYMENT_CHOICES;
   readonly cart = signal<Cart | null>(null);
@@ -91,6 +97,21 @@ export class CheckoutPageComponent implements OnInit {
   }
 
   /** The address that will be sent with the order, or null if the form for a new one is not valid yet. */
+  /** The user clicked the email link in another tab: ask for a token that says so. */
+  checkVerified(): void {
+    this.checking.set(true);
+    this.verification.refreshSession().subscribe({
+      next: () => {
+        this.checking.set(false);
+        this.toast.show(this.auth.isEmailVerified() ? 'Thanks, your email is verified.' : 'Not verified yet. Open the link in the email we sent.');
+      },
+      error: () => {
+        this.checking.set(false);
+        this.toast.show('We could not check right now. Please try again.');
+      },
+    });
+  }
+
   private shippingAddress(): ShippingAddressInput | null {
     const choice = this.choice();
     if (choice !== 'new') {
@@ -121,16 +142,21 @@ export class CheckoutPageComponent implements OnInit {
     return [c.recipientName, c.phone, c.line1, c.line2, c.city, c.state, c.postalCode].some((control) => control.invalid);
   }
 
-  placeOrder(): void {
+  /**
+   * @param retrying true when called again after the session was refreshed because the server said the email was
+   * not verified (the address is not saved a second time).
+   */
+  placeOrder(retrying = false): void {
     const cart = this.cart();
     if (!cart?.items.length || this.pending()) return;
+    if (this.unverified() && !retrying) return;
     const address = this.shippingAddress();
     if (!address || this.form.controls.paymentMethod.invalid) return;
     clearApiFieldErrors(this.form);
     this.pending.set(true);
     this.error.set('');
     const { paymentMethod, saveAddress, label } = this.form.getRawValue();
-    if (this.choice() === 'new' && saveAddress) this.saveForNextTime(address, label.trim() || 'Home');
+    if (!retrying && this.choice() === 'new' && saveAddress) this.saveForNextTime(address, label.trim() || 'Home');
     this.orders
       .create(
         cart.items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
@@ -142,6 +168,21 @@ export class CheckoutPageComponent implements OnInit {
           void this.router.navigate(['/checkout/confirmation', order.id]);
         },
         error: (error) => {
+          if (error?.code === 'EMAIL_NOT_VERIFIED' && !retrying) {
+            // maybe the link was clicked in another tab: pick up a fresh token, and go on if it now says verified
+            this.verification.refreshSession().subscribe({
+              next: () => {
+                this.pending.set(false);
+                if (this.auth.isEmailVerified()) this.placeOrder(true);
+              },
+              error: () => this.pending.set(false),
+            });
+            return;
+          }
+          if (error?.code === 'EMAIL_NOT_VERIFIED') {
+            this.pending.set(false);
+            return; // the notice above the button already explains it
+          }
           if (!applyApiFieldErrors(this.form, error)) this.error.set(error.message);
           this.pending.set(false);
         },

@@ -46,7 +46,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ApiErrorResponse> api(ApiException exception, HttpServletRequest request) {
-        return response(exception.status(), exception.code(), exception.getMessage(), request, exception.fieldErrors());
+        ResponseEntity<ApiErrorResponse> response = response(exception.status(), exception.code(),
+                exception.getMessage(), request, exception.fieldErrors());
+        if (exception.retryAfterSeconds() <= 0) return response;
+        return ResponseEntity.status(response.getStatusCode()).headers(response.getHeaders())
+                .header("Retry-After", String.valueOf(exception.retryAfterSeconds())).body(response.getBody());
     }
 
     /** Two writers raced on the same account row; whoever lost must reload. */

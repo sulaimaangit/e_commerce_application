@@ -8,7 +8,12 @@ import java.util.List;
 
 public interface AuthService {
 
-    AuthResponse register(RegisterRequest request);
+    /** Creates an unverified account and e-mails a verification link. {@code requestedIp} is only recorded. */
+    AuthResponse register(RegisterRequest request, String requestedIp);
+
+    default AuthResponse register(RegisterRequest request) {
+        return register(request, null);
+    }
 
     AuthResponse login(LoginRequest request);
 

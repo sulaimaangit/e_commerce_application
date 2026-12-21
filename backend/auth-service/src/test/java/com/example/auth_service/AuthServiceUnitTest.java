@@ -31,11 +31,13 @@ class AuthServiceUnitTest {
     @Mock RefreshTokenRevocationService refreshTokenRevocationService;
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtService;
+    @org.mockito.Spy com.example.auth_service.support.EmailPolicy emailPolicy = new com.example.auth_service.support.EmailPolicy("");
+    @Mock com.example.auth_service.service.EmailVerificationService verification;
     @InjectMocks AuthServiceImpl authService;
 
     @Test
     void registerNormalizesEmailAndReturnsAccessAndRefreshTokens() {
-        when(authRepo.existsByEmail("user@example.com")).thenReturn(false);
+        when(authRepo.existsByEmailIgnoreCase("user@example.com")).thenReturn(false);
         when(passwordEncoder.encode("StrongPass123")).thenReturn("encoded-password");
         when(authRepo.save(any(UserAuth.class))).thenAnswer(invocation -> {
             UserAuth user = invocation.getArgument(0);
@@ -55,5 +57,6 @@ class AuthServiceUnitTest {
         assertThat(response.token()).isEqualTo("access-token");
         assertThat(response.refreshToken()).isEqualTo("refresh-token");
         verify(passwordEncoder).encode("StrongPass123");
+        verify(verification).sendInitial(any(UserAuth.class), org.mockito.ArgumentMatchers.isNull()); // the verification mail
     }
 }

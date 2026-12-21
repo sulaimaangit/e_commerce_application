@@ -2,7 +2,6 @@ package com.example.auth_service.controller;
 
 import com.example.auth_service.dto.AddressRequest;
 import com.example.auth_service.dto.AddressResponse;
-import com.example.auth_service.dto.AuthTokenResponse;
 import com.example.auth_service.dto.DeactivateRequest;
 import com.example.auth_service.dto.EmailChangeRequest;
 import com.example.auth_service.dto.PasswordChangeRequest;
@@ -11,9 +10,11 @@ import com.example.auth_service.dto.ProfileUpdateRequest;
 import com.example.auth_service.service.AccountService;
 import com.example.auth_service.service.AddressService;
 import com.example.auth_service.support.IndianStates;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -57,10 +58,17 @@ public class AccountController {
         return accounts.updateProfile(Callers.userId(jwt), request);
     }
 
-    /** Returns a fresh access token because its subject (the email) just changed. */
+    /**
+     * Starts an email change: a confirmation link goes to the new address and the account keeps its current email
+     * until it is clicked (see {@code POST /api/auth/confirm-email-change}).
+     */
     @PostMapping("/me/email")
-    public AuthTokenResponse changeEmail(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody EmailChangeRequest request) {
-        return accounts.changeEmail(Callers.userId(jwt), Callers.sessionId(jwt), request);
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Map<String, String> changeEmail(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody EmailChangeRequest request, HttpServletRequest http) {
+        accounts.requestEmailChange(Callers.userId(jwt), request, Callers.clientIp(http));
+        return Map.of("message", "We've sent a confirmation link to the new address. Your email stays the same "
+                + "until you click it.");
     }
 
     @PostMapping("/me/password")

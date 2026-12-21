@@ -1,6 +1,16 @@
 package com.example.auth_service.controller;
 
 import com.example.auth_service.dto.AuthResponse;
+import com.example.auth_service.dto.ForgotPasswordRequest;
+import com.example.auth_service.dto.ResetPasswordRequest;
+import com.example.auth_service.dto.TokenRequest;
+import com.example.auth_service.service.AccountService;
+import com.example.auth_service.service.EmailVerificationService;
+import com.example.auth_service.service.PasswordResetService;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Map;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import com.example.auth_service.dto.AuthTokenResponse;
 import com.example.auth_service.dto.GoogleLoginRequest;
 import com.example.auth_service.dto.AuthConfigResponse;
@@ -41,13 +51,20 @@ public class AuthController {
     private final long refreshExpirationMillis;
     private final GoogleIdTokenVerifier googleVerifier;
     private final String googleClientId;
+    private final EmailVerificationService verification;
+    private final PasswordResetService passwordReset;
+    private final AccountService accounts;
 
     public AuthController(AuthService authService,
             @Value("${app.auth.refresh-cookie.enabled:true}") boolean refreshCookieEnabled,
             @Value("${app.auth.refresh-cookie.secure:false}") boolean refreshCookieSecure,
             @Value("${app.jwt.refresh-expiration-ms}") long refreshExpirationMillis,
             GoogleIdTokenVerifier googleVerifier,
-            @Value("${app.google.client-id:}") String googleClientId) {
+            @Value("${app.google.client-id:}") String googleClientId,
+            EmailVerificationService verification, PasswordResetService passwordReset, AccountService accounts) {
+        this.verification = verification;
+        this.passwordReset = passwordReset;
+        this.accounts = accounts;
         this.authService = authService;
         this.googleVerifier = googleVerifier;
         this.googleClientId = googleClientId == null ? "" : googleClientId.trim();
@@ -57,8 +74,8 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
-        return authenticationResponse(authService.register(request), HttpStatus.CREATED);
+    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
+        return authenticationResponse(authService.register(request, Callers.clientIp(http)), HttpStatus.CREATED);
     }
 
     @PostMapping("/login")
@@ -75,6 +92,41 @@ public class AuthController {
     @GetMapping("/config")
     public AuthConfigResponse config() {
         return new AuthConfigResponse(googleVerifier.configured(), googleClientId);
+    }
+
+    /** Redeems the link from the verification email. Public: it is opened from an email, often in a new browser. */
+    @PostMapping("/verify-email")
+    public Map<String, Object> verifyEmail(@Valid @RequestBody TokenRequest request) {
+        var result = verification.verify(request.token());
+        return Map.of("verified", true, "email", result.email());
+    }
+
+    /** Sends the signed-in user another verification email (at most one a minute and five a day). */
+    @PostMapping("/resend-verification")
+    public Map<String, Object> resendVerification(@AuthenticationPrincipal Jwt jwt, HttpServletRequest http) {
+        var result = verification.resend(Callers.userId(jwt), Callers.clientIp(http));
+        return Map.of("alreadyVerified", result.alreadyVerified(), "cooldownSeconds", result.cooldownSeconds());
+    }
+
+    /** Always the same 200, whether or not the address has an account. */
+    @PostMapping("/forgot-password")
+    public Map<String, String> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
+            HttpServletRequest http) {
+        passwordReset.request(request.email(), Callers.clientIp(http));
+        return Map.of("message", "If an account exists for that email address, we've sent a link to reset the "
+                + "password. It expires in 30 minutes.");
+    }
+
+    @PostMapping("/reset-password")
+    public Map<String, String> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordReset.reset(request.token(), request.newPassword());
+        return Map.of("message", "Your password has been changed. Sign in with your new password.");
+    }
+
+    /** Completes an email change from the link sent to the new address. */
+    @PostMapping("/confirm-email-change")
+    public Map<String, String> confirmEmailChange(@Valid @RequestBody TokenRequest request) {
+        return Map.of("email", accounts.confirmEmailChange(request.token()));
     }
 
     @PostMapping("/refresh")
@@ -127,7 +179,8 @@ public class AuthController {
 
     private ResponseEntity<?> authenticationResponse(AuthResponse response, HttpStatus status) {
         Object body = refreshCookieEnabled
-                ? new AuthTokenResponse(response.id(), response.name(), response.email(), response.token())
+                ? new AuthTokenResponse(response.id(), response.name(), response.email(), response.token(),
+                        response.emailVerified())
                 : response;
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(status);
         if (refreshCookieEnabled) {

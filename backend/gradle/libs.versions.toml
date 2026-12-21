@@ -3,6 +3,7 @@ springBoot = "4.0.7"
 springCloud = "2025.1.5"
 dependencyManagement = "1.1.7"
 jjwt = "0.12.6"
+awssdk = "2.61.4"
 springdoc = "3.0.2"
 lombok = "1.18.42"
 testcontainers = "2.0.5"
@@ -27,6 +28,7 @@ spring-boot-data-jpa-test = { module = "org.springframework.boot:spring-boot-sta
 spring-boot-security-test = { module = "org.springframework.boot:spring-boot-starter-security-test" }
 spring-boot-validation-test = { module = "org.springframework.boot:spring-boot-starter-validation-test" }
 spring-boot-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+spring-boot-mail = { module = "org.springframework.boot:spring-boot-starter-mail" }
 spring-boot-kafka = { module = "org.springframework.boot:spring-boot-starter-kafka" }
 jackson-databind = { module = "tools.jackson.core:jackson-databind" }
 spring-kafka-test = { module = "org.springframework.kafka:spring-kafka-test" }
@@ -45,3 +47,5 @@ postgresql = { module = "org.postgresql:postgresql" }
 caffeine = { module = "com.github.ben-manes.caffeine:caffeine" }
 flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
 h2 = { module = "com.h2database:h2" }
+awssdk-sesv2 = { module = "software.amazon.awssdk:sesv2", version.ref = "awssdk" }
+awssdk-url-connection-client = { module = "software.amazon.awssdk:url-connection-client", version.ref = "awssdk" }

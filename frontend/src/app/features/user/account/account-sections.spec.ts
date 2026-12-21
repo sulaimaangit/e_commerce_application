@@ -125,23 +125,26 @@ describe('AccountEmailComponent', () => {
     return { fixture, c: fixture.componentInstance, http, changed, el: fixture.nativeElement as HTMLElement };
   }
 
-  it('changes the email with the password, and swaps in the new session token', () => {
-    const { fixture, c, http, changed } = setup();
-    c.form.setValue({ newEmail: 'New@Example.com', currentPassword: 'StrongPass123' });
+  it('asks for a confirmation link on the new address and leaves the session and email alone', () => {
+    const { fixture, c, http, el } = setup();
+    c.form.setValue({ newEmail: '  New@Example.com ', currentPassword: 'StrongPass123' });
     c.form.markAsDirty();
     c.save();
     const request = http.expectOne('/api/users/me/email');
-    expect(request.request.body).toEqual({ newEmail: 'New@Example.com', currentPassword: 'StrongPass123' });
-    request.flush({ id: 5, name: 'Asha Rao', email: 'new@example.com', token: 'h.eyJyb2xlIjoiUk9MRV9VU0VSIn0.new' });
+    expect(request.request.body).toEqual({ newEmail: 'new@example.com', currentPassword: 'StrongPass123' }); // normalised
+    request.flush({ message: 'We sent a link' }, { status: 202, statusText: 'Accepted' });
     fixture.detectChanges();
 
-    expect(TestBed.inject(AuthState).user()?.email).toBe('new@example.com');
-    expect(TestBed.inject(AuthState).token()).toBe('h.eyJyb2xlIjoiUk9MRV9VU0VSIn0.new');
-    expect(changed).toHaveBeenCalled();
+    // nothing changes until the link is clicked: same token, same email, and the user is told where to look
+    expect(TestBed.inject(AuthState).user()?.email).toBe('asha@example.com');
+    expect(TestBed.inject(AuthState).token()).toBe('h.eyJyb2xlIjoiUk9MRV9VU0VSIn0.s');
+    expect(text(el)).toContain('We sent a confirmation link to new@example.com');
+    expect(text(el)).toContain('stays asha@example.com until you click it');
+    expect(TestBed.inject(ToastService).message()).toContain('Confirmation link sent');
     expect(c.form.getRawValue()).toEqual({ newEmail: '', currentPassword: '' });
   });
 
-  it('shows a wrong password and a taken address against their own fields', () => {
+  it('shows a wrong password, a taken address and a disposable one against their own fields', () => {
     const { fixture, c, http, el } = setup();
     c.form.setValue({ newEmail: 'taken@example.com', currentPassword: 'WrongPass999' });
     c.save();
@@ -152,7 +155,21 @@ describe('AccountEmailComponent', () => {
     http.expectOne('/api/users/me/email').flush(...apiError(409, 'An account with this email already exists', [{ field: 'newEmail', message: 'An account with this email already exists' }]));
     fixture.detectChanges();
     expect(text(el)).toContain('already exists');
-    expect(TestBed.inject(AuthState).user()?.email).toBe('asha@example.com'); // nothing changed
+    c.save();
+    http.expectOne('/api/users/me/email').flush(...apiError(400, 'x', [{ field: 'newEmail', message: "Please use a permanent email address. Disposable email services aren't accepted" }]));
+    fixture.detectChanges();
+    expect(text(el)).toContain('permanent email address');
+    expect(TestBed.inject(AuthState).user()?.email).toBe('asha@example.com');
+  });
+
+  it('refuses a malformed or overlong address before calling the server', () => {
+    const { c, http } = setup();
+    for (const bad of ['not-an-email', 'a@b', `${'a'.repeat(250)}@example.com`]) {
+      c.form.setValue({ newEmail: bad, currentPassword: 'StrongPass123' });
+      c.save();
+    }
+    http.expectNone('/api/users/me/email');
+    expect(c.newEmailError()).toContain('254');
   });
 
   it('is hidden for Google-only accounts, with an explanation', () => {
@@ -161,9 +178,25 @@ describe('AccountEmailComponent', () => {
     expect(text(el)).toContain('signs in with Google');
   });
 
-  it('warns that old orders stay with the old address', () => {
+  it('warns that old orders stay with the old address, and that the user will be signed out', () => {
     const { el } = setup();
     expect(text(el)).toContain('already placed stay linked');
+    expect(text(el)).toContain('signed out everywhere');
+  });
+
+  it('shows whether the current address is verified, with a resend for an unverified one', () => {
+    const verified = setup();
+    expect(text(verified.el)).toContain('Verified');
+    expect(text(verified.el)).not.toContain('Resend verification email');
+    TestBed.resetTestingModule();
+
+    const { fixture, http, el } = setup(profile({ emailVerified: false }));
+    expect(text(el)).toContain('Not verified');
+    const resend = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Resend verification email'))!;
+    resend.click();
+    http.expectOne('/api/auth/resend-verification').flush({ alreadyVerified: false, cooldownSeconds: 60 });
+    fixture.detectChanges();
+    expect(text(el)).toContain('Resend in 60s');
   });
 });
 

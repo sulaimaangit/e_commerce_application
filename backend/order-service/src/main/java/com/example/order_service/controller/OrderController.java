@@ -38,6 +38,7 @@ public class OrderController {
     public ResponseEntity<OrderResponse> create(Principal principal,
             @RequestHeader(name = "Idempotency-Key", required = false) UUID key,
             @Valid @RequestBody OrderCreateRequest request) {
+        requireVerifiedEmail(principal);
         if (key == null) {
             if (idempotencyRequired) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key header is required");
@@ -71,6 +72,20 @@ public class OrderController {
     @PostMapping("/{id}/cancel")
     public OrderResponse cancel(Principal principal, @PathVariable Long id) {
         return OrderResponse.from(orderService.cancel(principal.getName(), id));
+    }
+
+    /**
+     * Orders need a verified email address. The decision comes from the signed {@code emailVerified} claim of the
+     * access token, so it holds no matter which client calls the API. A token without the claim was issued before
+     * verification existed, when every existing account was marked verified, so it is let through; it expires within
+     * minutes and its replacement always carries the claim.
+     */
+    static void requireVerifiedEmail(Principal principal) {
+        if (principal instanceof org.springframework.security.authentication.AbstractAuthenticationToken token
+                && token.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt
+                && Boolean.FALSE.equals(jwt.getClaim("emailVerified"))) {
+            throw new com.example.order_service.exception.EmailNotVerifiedException();
+        }
     }
 
     /** The display name from the access token, kept on the order so admins see who bought without another call. */

@@ -10,10 +10,17 @@ export class AuthState {
     token: string;
     refreshToken?: string;
     role: string | null;
+    emailVerified: boolean;
   } | null>(null);
   readonly user = this.userState.asReadonly();
   readonly isAuthenticated = computed(() => !!this.userState());
   readonly isAdmin = computed(() => this.userState()?.role === 'ROLE_ADMIN');
+  /**
+   * Whether the signed-in user has verified their email address (needed to place orders). It comes from the access
+   * token, so it changes when the session is refreshed after verifying. A token without the claim (issued before
+   * verification existed) counts as verified, matching what the server does.
+   */
+  readonly isEmailVerified = computed(() => this.userState()?.emailVerified ?? true);
   token(): string | null {
     return this.userState()?.token ?? null;
   }
@@ -21,7 +28,12 @@ export class AuthState {
     return this.userState()?.refreshToken ?? null;
   }
   setSession(result: AuthResult): void {
-    const user = { ...result, role: this.readRole(result.token) };
+    const claims = this.readClaims(result.token);
+    const user = {
+      ...result,
+      role: typeof claims['role'] === 'string' ? (claims['role'] as string) : null,
+      emailVerified: claims['emailVerified'] !== false,
+    };
     this.userState.set(user);
   }
   /** Keeps the signed-in user in step with an edited profile, so the header changes without a reload. */
@@ -31,11 +43,12 @@ export class AuthState {
   clear(): void {
     this.userState.set(null);
   }
-  private readRole(token: string): string | null {
+  private readClaims(token: string): Record<string, unknown> {
     try {
-      return JSON.parse(atob(token.split('.')[1])).role ?? null;
+      const claims: unknown = JSON.parse(atob(token.split('.')[1]));
+      return typeof claims === 'object' && claims !== null ? (claims as Record<string, unknown>) : {};
     } catch {
-      return null;
+      return {};
     }
   }
 }
