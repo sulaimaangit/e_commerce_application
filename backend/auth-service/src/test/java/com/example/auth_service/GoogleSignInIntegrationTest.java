@@ -16,8 +16,8 @@ import com.example.auth_service.repository.AuthRepo;
 import com.example.auth_service.repository.RefreshTokenSessionRepo;
 import com.example.auth_service.security.GoogleIdTokenVerifier;
 import com.example.auth_service.support.GoogleTestTokens;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -53,7 +53,6 @@ class GoogleSignInIntegrationTest {
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.datasource.driver-class-name", postgres::getDriverClassName);
-        registry.add("eureka.client.enabled", () -> false);
         registry.add("app.google.client-id", () -> GoogleTestTokens.CLIENT_ID);
     }
 

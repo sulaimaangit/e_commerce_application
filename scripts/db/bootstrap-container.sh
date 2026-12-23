@@ -12,14 +12,11 @@ CREATE ROLE :"app_username" LOGIN PASSWORD :'app_password';
 CREATE DATABASE auth OWNER :"app_username";
 CREATE DATABASE catalog OWNER :"app_username";
 CREATE DATABASE "order" OWNER :"app_username";
-CREATE DATABASE payment OWNER :"app_username";
 
 REVOKE CONNECT, TEMP ON DATABASE auth FROM PUBLIC;
 REVOKE CONNECT, TEMP ON DATABASE catalog FROM PUBLIC;
 REVOKE CONNECT, TEMP ON DATABASE "order" FROM PUBLIC;
-REVOKE CONNECT, TEMP ON DATABASE payment FROM PUBLIC;
 GRANT CONNECT ON DATABASE auth TO :"app_username";
 GRANT CONNECT ON DATABASE catalog TO :"app_username";
 GRANT CONNECT ON DATABASE "order" TO :"app_username";
-GRANT CONNECT ON DATABASE payment TO :"app_username";
 SQL

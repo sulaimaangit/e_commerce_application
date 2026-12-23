@@ -12,7 +12,7 @@ load_database_environment() {
     key="${line%%=*}"
     value="${line#*=}"
     case "$key" in
-      TARGET_DB_HOST|DB_HOST|DB_PORT|DB_SSL_MODE|APP_DB_USERNAME|APP_DB_PASSWORD|AUTH_DB_NAME|CATALOG_DB_NAME|ORDER_DB_NAME|PAYMENT_DB_NAME)
+      TARGET_DB_HOST|DB_HOST|DB_PORT|DB_SSL_MODE|APP_DB_USERNAME|APP_DB_PASSWORD|AUTH_DB_NAME|CATALOG_DB_NAME|ORDER_DB_NAME)
         if [[ -z "${!key+x}" ]]; then
           value="${value%$'\r'}"
           if [[ "$value" == \"*\" && "$value" == *\" ]]; then value="${value:1:${#value}-2}; fi
@@ -33,7 +33,7 @@ DB_SSL_MODE="${DB_SSL_MODE:-disable}"
 : "${APP_DB_USERNAME:?Set APP_DB_USERNAME in the environment or $ENV_FILE}"
 : "${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in the environment or $ENV_FILE}"
 
-for name in auth catalog order payment; do
+for name in auth catalog order; do
   expected_name="${name}"
   name_var="$(printf '%s_DB_NAME' "$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')")"
   [[ "${!name_var:-}" == "$expected_name" ]] || { echo "$name_var must be exactly $expected_name" >&2; exit 1; }
@@ -50,7 +50,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for database in auth catalog order payment; do
+for database in auth catalog order; do
   temporary_file="$(mktemp "$BACKUP_DIR/.${database}-${timestamp}.XXXXXX")"
   destination="$BACKUP_DIR/${database}-${timestamp}.dump"
 

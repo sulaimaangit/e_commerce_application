@@ -13,8 +13,8 @@ import com.example.auth_service.repository.EmailTokenRepo;
 import com.example.auth_service.service.EmailTokenService;
 import java.time.Instant;
 import com.example.auth_service.repository.RefreshTokenSessionRepo;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,7 +57,6 @@ public abstract class AuthIntegrationBase {
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.datasource.driver-class-name", postgres::getDriverClassName);
-        registry.add("eureka.client.enabled", () -> false);
         registry.add("app.google.client-id", () -> GoogleTestTokens.CLIENT_ID);
         registry.add("app.bootstrap-admin.email", () -> BOOTSTRAP_EMAIL);
         registry.add("app.mail.async", () -> false);          // send inline so tests can read the mail at once

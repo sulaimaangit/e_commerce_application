@@ -1,6 +1,6 @@
 # RigForge — e-commerce microservices
 
-Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend and Angular storefront for PC components and equipment (prices in INR). Services register with Eureka, use an external PostgreSQL server with a separate database per data-owning service, and exchange Saga events through Kafka. Cart data is stored in the `order` database. Use the API Gateway at `http://localhost:8080` for application requests.
+Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend and Angular storefront for PC components and equipment (prices in INR). Services reach each other by fixed addresses (Compose service names locally), use an external PostgreSQL server with a separate database per data-owning service, and exchange Saga events through Kafka. Cart and payment data are stored in the `order` database. Use the API Gateway at `http://localhost:8080` for application requests.
 
 ## Repository layout
 
@@ -20,23 +20,22 @@ The storefront and checkout target the Indian market: catalog and order amounts 
 
 | Service | Purpose | Container port | Compose host port |
 | --- | --- | ---: | ---: |
-| registry-service | Eureka registry | 8761 | 127.0.0.1:8761 |
 | gateway-service | JWT validation, authorization, routing | 8080 | 8080 |
 | auth-service | Registration, login, refresh, bootstrap admin, current-user lookup | 8083 | 127.0.0.1:8083 |
 | catalog-service | Product, category, stock, and inventory reservations | 8081 | 127.0.0.1:8081 |
-| order-service | Orders, PostgreSQL carts, sales; notification route is a placeholder | 8087 | 127.0.0.1:8087 |
-| payment-service | Test payment intents and signed webhooks | 8088 | 127.0.0.1:8088 |
+| order-service | Orders, PostgreSQL carts, sales, payments (stub or Stripe test mode, signed webhooks); notification route is a placeholder | 8087 | 127.0.0.1:8087 |
 | frontend | Angular SPA served by Nginx | 80 | 127.0.0.1:4200 |
 | PostgreSQL | Per-service databases | 5432 | External by default; optional Compose profile |
 | Kafka | Saga event broker | 9092 | internal only |
+| Mailpit | Catches the emails the app sends while developing | 1025 / 8025 | 127.0.0.1:8025 (inbox) |
 
-The four service-owned PostgreSQL databases are exactly `auth`, `catalog`, `order`, and `payment`; all four services use the shared login role `ecomm`. Services connect to a PostgreSQL 18 endpoint configured by environment variables. Flyway is the only application-schema mechanism; Hibernate schema updates are disabled. See [docs/database.md](docs/database.md) for pgAdmin setup, optional container mode, safe migration, backups, and AWS RDS.
+The three service-owned PostgreSQL databases are exactly `auth`, `catalog`, and `order`; all three services use the shared login role `ecomm`. Services connect to a PostgreSQL 18 endpoint configured by environment variables. Flyway is the only application-schema mechanism; Hibernate schema updates are disabled. See [docs/database.md](docs/database.md) for pgAdmin setup, optional container mode, safe migration, backups, and AWS RDS.
 
 ## Requirements
 
 - Docker Desktop (or Docker Engine) with Compose v2
 - Java 21 and the Gradle wrapper for local builds
-- Docker memory limits: 384 MiB per Java service (256 MiB for Eureka), 64 MiB for the frontend, and 512 MiB for Kafka. The optional PostgreSQL container has a 256 MiB limit.
+- Docker memory limits: 384 MiB per Java service, 64 MiB for the frontend, 64 MiB for Mailpit, and 512 MiB for Kafka. The optional PostgreSQL container has a 256 MiB limit.
 - Optional: Stripe CLI and Stripe test credentials for real test-mode payment confirmation
 
 ## Start the full stack
@@ -52,12 +51,12 @@ docker stats --no-stream
 docker images
 ```
 
-The local PostgreSQL 18 server must be running and bootstrapped before the default Compose stack starts. The gateway is bound on host port 8080; the storefront is loopback-only on port 4200. Eureka and backend service diagnostic ports are also loopback-only. Containers reach the host database through `host.docker.internal`; Kafka remains on the Compose network. Service readiness checks include the database health indicator, and the gateway waits for healthy business services. Java services use layered Spring Boot jars in non-root JRE Alpine images. The optional `local-db-container` profile uses the retained `postgres-data` volume and initializes the lowercase databases only on a brand-new volume. It is not started by default. Check startup and consumer logs with:
+The local PostgreSQL 18 server must be running and bootstrapped before the default Compose stack starts. The gateway is bound on host port 8080; the storefront is loopback-only on port 4200. Backend service diagnostic ports are also loopback-only. Containers reach the host database through `host.docker.internal`; Kafka remains on the Compose network. Service readiness checks include the database health indicator, and the gateway waits for healthy business services. Java services use layered Spring Boot jars in non-root JRE Alpine images. The optional `local-db-container` profile uses the retained `postgres-data` volume and initializes the lowercase databases only on a brand-new volume. It is not started by default. Check startup and consumer logs with:
 
-Compose limits Java heap sizing to 50% of each container's memory limit. The registry remains enabled; only its Compose `local` profile disables Eureka self-preservation and shortens the response-cache and eviction intervals. Eureka clients renew leases every 10 seconds with a 30-second expiration.
+Compose limits Java heap sizing to 50% of each container's memory limit. There is no service registry: the gateway routes to `AUTH_SERVICE_URL`, `CATALOG_SERVICE_URL` and `ORDER_SERVICE_URL` (Compose sets them to the service names), and order-service reads catalog prices from `CATALOG_SERVICE_URL`. On AWS, point these at ECS service-discovery names or internal load balancers.
 
 ```sh
-docker compose logs -f gateway-service auth-service catalog-service order-service payment-service
+docker compose logs -f gateway-service auth-service catalog-service order-service
 ```
 
 Stop the application containers. This does not affect the external PostgreSQL data:
@@ -81,7 +80,6 @@ APP_DB_PASSWORD=<strong-shared-database-password>
 AUTH_DB_NAME=auth
 CATALOG_DB_NAME=catalog
 ORDER_DB_NAME=order
-PAYMENT_DB_NAME=payment
 JWT_SECRET=<base64-encoded-secret-of-at-least-48-bytes>
 JWT_EXPIRATION_MS=900000
 JWT_REFRESH_EXPIRATION_MS=604800000
@@ -90,7 +88,6 @@ AUTH_REFRESH_COOKIE_SECURE=false
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=<strong-admin-password>
 SPRING_PROFILES_ACTIVE=filelog
-REGISTRY_SPRING_PROFILES_ACTIVE=filelog,local
 APP_LOG_DIR=/logs
 CORS_ORIGINS=http://localhost:3000,http://localhost:5173
 IDEMPOTENCY_REQUIRED=false
@@ -121,9 +118,9 @@ To disable file logging in Compose, set `SPRING_PROFILES_ACTIVE=` in `backend/.e
 After an order is placed and its items are reserved, the order confirmation page shows a **Pay** box (also reachable from the order page's **Pay now** button and at `/payment/result/{orderId}`). What it shows depends on `PAYMENT_PROVIDER`:
 
 - **`stub`** (default): no real provider. The box has a **Simulate successful payment** button, which calls `POST /api/payments/orders/{orderId}/simulate-success`. That endpoint exists only with the stub (it answers `404` with Stripe), only works for the order's owner, and drives the order to `CONFIRMED` through the normal `PaymentSucceeded` event.
-- **`stripe`** (test mode): the box is Stripe's Payment Element, loaded from `js.stripe.com`. Card details go straight from the browser to Stripe and never reach this backend. Set `STRIPE_SECRET_KEY=sk_test_...`, `STRIPE_PUBLISHABLE_KEY=pk_test_...` and `STRIPE_WEBHOOK_SECRET=whsec_...` (payment-service refuses to start without both test keys), then run `stripe listen --forward-to localhost:8080/api/payments/webhooks/stripe` and use the signing secret it prints. Pay with test card `4242 4242 4242 4242`, any future expiry date and any CVC; `4000 0000 0000 0002` is declined. Stripe's signed `payment_intent.succeeded` webhook confirms the order. Without `stripe listen` (or a webhook endpoint in the Stripe dashboard), payments succeed at Stripe but orders stay `PENDING`.
+- **`stripe`** (test mode): the box is Stripe's Payment Element, loaded from `js.stripe.com`. Card details go straight from the browser to Stripe and never reach this backend. Set `STRIPE_SECRET_KEY=sk_test_...`, `STRIPE_PUBLISHABLE_KEY=pk_test_...` and `STRIPE_WEBHOOK_SECRET=whsec_...` (order-service refuses to start without both test keys), then run `stripe listen --forward-to localhost:8080/api/payments/webhooks/stripe` and use the signing secret it prints. Pay with test card `4242 4242 4242 4242`, any future expiry date and any CVC; `4000 0000 0000 0002` is declined. Stripe's signed `payment_intent.succeeded` webhook confirms the order. Without `stripe listen` (or a webhook endpoint in the Stripe dashboard), payments succeed at Stripe but orders stay `PENDING`.
 
-The storefront reads the provider and publishable key from `GET /api/payments/config` (signed in), so switching providers needs only a payment-service restart. A **declined** attempt (`payment_intent.payment_failed`) no longer cancels the order: the PaymentIntent stays open and the customer can try another card. An unpaid order stays `PENDING` with its stock reserved until it is paid or cancelled. Cash-on-delivery orders get no pay box; they also stay `PENDING`, because nothing confirms them yet.
+The storefront reads the provider and publishable key from `GET /api/payments/config` (signed in), so switching providers needs only an order-service restart. A **declined** attempt (`payment_intent.payment_failed`) no longer cancels the order: the PaymentIntent stays open and the customer can try another card. An unpaid order stays `PENDING` with its stock reserved until it is paid or cancelled. Cash-on-delivery orders get no pay box; they also stay `PENDING`, because nothing confirms them yet.
 
 ## Sign in with Google
 
@@ -239,7 +236,7 @@ The Postman collection also contains requests for the account (profile, email, p
 
 - Gateway health: `http://localhost:8080/actuator/health`
 - Storefront: `http://localhost:4200`; catalog API through Nginx: `http://localhost:4200/api/products`
-- Eureka dashboard: `http://localhost:8761`; Eureka and backend diagnostic ports are bound to loopback
+- Backend diagnostic ports (8081, 8083, 8087) are bound to loopback
 - The gateway declares `/api/notifications/**`, but the order service does not currently implement a notification controller; its Postman capability request is a placeholder.
 
 ## Build and test without Docker
@@ -256,11 +253,11 @@ Set-Location backend
 .\gradlew.bat build
 ```
 
-Unit tests cover service logic. Kafka integration tests use embedded Kafka. Database Testcontainers tests require Docker; where a test is configured to skip without a Docker runtime, it will be reported as skipped. For local standalone service runs, start PostgreSQL, Kafka, and Eureka first, then run for example:
+Unit tests cover service logic. Kafka integration tests use embedded Kafka. Database Testcontainers tests require Docker; where a test is configured to skip without a Docker runtime, it will be reported as skipped. For local standalone service runs, start PostgreSQL and Kafka first, then run for example:
 
 Springdoc/Swagger and the H2 fallback database are available to local `bootRun` development runs but are development-only dependencies, so they are excluded from executable production jars and runtime images. H2 remains on test runtime classpaths.
 
-The Gradle build includes the six deployable Spring Boot services and the shared `event-contracts` module. Merged domains are built within `auth-service`, `catalog-service`, and `order-service`; the retired service modules are not included.
+The Gradle build includes the four deployable Spring Boot services (gateway, auth, catalog, order) and the shared `event-contracts` and `common-logging` modules. Merged domains are built within `auth-service`, `catalog-service`, and `order-service` (cart and payments live in order-service); the retired service modules, including the former payment-service and Eureka registry, are not included.
 
 The catalog service is restored under `backend/catalog-service`. The order service includes the database-backed cart under `backend/order-service/cart`. The shared `common-logging` module supplies the optional Spring Boot Logback configuration used by all services.
 
@@ -269,7 +266,7 @@ cd backend
 ./gradlew :order-service:bootRun
 ```
 
-`application.yml` defaults target local development infrastructure (`localhost` and H2 where configured). Compose overrides database, Kafka, and Eureka addresses for the container network.
+`application.yml` defaults target local development infrastructure (`localhost` and H2 where configured). Compose overrides database, Kafka, and service addresses for the container network.
 
 ## Run the frontend
 
@@ -295,9 +292,19 @@ docker build -t ecommerce-ui:local ./frontend
 
 The container serves the SPA, enables gzip and hashed asset caching, and proxies `/api/` to the Compose service name `gateway-service:8080`. The frontend is included in `backend/docker-compose.yml`; the normal `docker compose up --build -d` command builds and starts it with the backend stack.
 
+### Moving existing payments (one time)
+
+Payments used to live in a separate payment-service with its own `payment` database. They now live in order-service, in the `order` database (migration `V9__payments.sql`). On a database that already had payments, copy them once after the merged order-service has started:
+
+```sh
+bash scripts/db/merge-payment-into-order.sh
+```
+
+It copies payments, webhook records, processed-event markers, unexpired idempotency keys and any unpublished outbox events, refuses to run twice, and leaves the old `payment` database untouched so you can drop it when satisfied. New installations need nothing: the bootstrap scripts no longer create a `payment` database.
+
 ## PostgreSQL backups and restore
 
-Install PostgreSQL client tools on the host. The scripts use `TARGET_DB_HOST`, `DB_PORT`, `DB_SSL_MODE`, and the corresponding service username/password values from the environment or ignored `backend/.env`. They back up only the exact databases `auth`, `catalog`, `order`, and `payment`:
+Install PostgreSQL client tools on the host. The scripts use `TARGET_DB_HOST`, `DB_PORT`, `DB_SSL_MODE`, and the corresponding service username/password values from the environment or ignored `backend/.env`. They back up only the exact databases `auth`, `catalog`, and `order`:
 
 ```sh
 bash scripts/backup-postgres.sh

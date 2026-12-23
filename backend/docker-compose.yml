@@ -85,18 +85,6 @@ services:
       retries: 15
       start_period: 30s
 
-  registry-service:
-    <<: *java-service
-    mem_limit: 256m
-    ports:
-      - "127.0.0.1:8761:8761"
-    build:
-      context: .
-      dockerfile: registry-service/Dockerfile
-    environment:
-      <<: *java-environment
-      SERVER_PORT: 8761
-      SPRING_PROFILES_ACTIVE: ${REGISTRY_SPRING_PROFILES_ACTIVE:-filelog,local}
 
   auth-service:
     <<: *java-service
@@ -114,7 +102,6 @@ services:
       DB_USERNAME: ${APP_DB_USERNAME:-ecomm}
       DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
       DB_SSL_MODE: ${DB_SSL_MODE:?Set DB_SSL_MODE in .env}
-      EUREKA_URL: http://registry-service:8761/eureka/
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
       JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-604800000}
@@ -136,8 +123,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      registry-service:
-        condition: service_healthy
       mailpit:
         condition: service_started
         required: false # not needed when MAIL_PROVIDER=ses
@@ -169,21 +154,19 @@ services:
     environment:
       <<: *java-environment
       SERVER_PORT: 8080
-      EUREKA_URL: http://registry-service:8761/eureka/
+      AUTH_SERVICE_URL: http://auth-service:8083
+      CATALOG_SERVICE_URL: http://catalog-service:8081
+      ORDER_SERVICE_URL: http://order-service:8087
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4200,http://localhost:3000,http://localhost:5173}
     ports:
       - "8080:8080"
     depends_on:
-      registry-service:
-        condition: service_healthy
       auth-service:
         condition: service_healthy
       catalog-service:
         condition: service_healthy
       order-service:
-        condition: service_healthy
-      payment-service:
         condition: service_healthy
 
   frontend:
@@ -216,13 +199,10 @@ services:
       DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
       DB_SSL_MODE: ${DB_SSL_MODE:?Set DB_SSL_MODE in .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      EUREKA_URL: http://registry-service:8761/eureka/
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      registry-service:
-        condition: service_healthy
       kafka:
         condition: service_healthy
 
@@ -242,52 +222,24 @@ services:
       DB_USERNAME: ${APP_DB_USERNAME:-ecomm}
       DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
       DB_SSL_MODE: ${DB_SSL_MODE:?Set DB_SSL_MODE in .env}
-      EUREKA_URL: http://registry-service:8761/eureka/
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CATALOG_SERVICE_URL: http://catalog-service:8081
       IDEMPOTENCY_REQUIRED: ${IDEMPOTENCY_REQUIRED:-false}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    depends_on:
-      registry-service:
-        condition: service_healthy
-      catalog-service:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
-
-  payment-service:
-    <<: *java-service
-    ports:
-      - "127.0.0.1:8088:8088"
-    build:
-      context: .
-      dockerfile: payment-service/Dockerfile
-    environment:
-      <<: *java-environment
-      SERVER_PORT: 8088
-      DB_HOST: ${DB_HOST:?Set DB_HOST in .env}
-      DB_PORT: ${DB_PORT:?Set DB_PORT in .env}
-      DB_NAME: ${PAYMENT_DB_NAME:?Set PAYMENT_DB_NAME=payment in .env}
-      DB_USERNAME: ${APP_DB_USERNAME:-ecomm}
-      DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
-      DB_SSL_MODE: ${DB_SSL_MODE:?Set DB_SSL_MODE in .env}
-      EUREKA_URL: http://registry-service:8761/eureka/
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      # payments (formerly payment-service): stub by default, Stripe test mode with the three keys
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-stub}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       WEBHOOK_TOLERANCE_SECONDS: ${WEBHOOK_TOLERANCE_SECONDS:-300}
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      IDEMPOTENCY_REQUIRED: ${IDEMPOTENCY_REQUIRED:-false}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      registry-service:
+      catalog-service:
         condition: service_healthy
       kafka:
         condition: service_healthy
+
 
 volumes:
   postgres-data:

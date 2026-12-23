@@ -1,7 +1,7 @@
 package com.example.gateway_service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
@@ -46,7 +46,7 @@ public class GatewayErrorWebExceptionHandler implements WebExceptionHandler {
         byte[] body;
         try {
             body = objectMapper.writeValueAsBytes(error);
-        } catch (JsonProcessingException serializationException) {
+        } catch (JacksonException serializationException) {
             return Mono.error(serializationException);
         }
         response.setStatusCode(status);

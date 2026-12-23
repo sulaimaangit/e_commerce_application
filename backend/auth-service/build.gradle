@@ -14,7 +14,6 @@ dependencies {
         exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
     }
     implementation libs.awssdk.url.connection.client
-    implementation libs.spring.cloud.eureka.client
     developmentOnly libs.springdoc.webmvc
     implementation libs.jjwt.api
     runtimeOnly libs.jjwt.impl

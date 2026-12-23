@@ -9,8 +9,6 @@ dependencies {
     implementation libs.spring.boot.actuator
     implementation libs.spring.boot.flyway
     implementation libs.spring.boot.restclient
-    implementation libs.spring.cloud.eureka.client
-    implementation libs.spring.cloud.loadbalancer
     developmentOnly libs.springdoc.webmvc
     implementation libs.jjwt.api
     runtimeOnly libs.jjwt.impl

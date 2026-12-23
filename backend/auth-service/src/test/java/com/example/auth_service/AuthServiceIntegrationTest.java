@@ -46,7 +46,6 @@ class AuthServiceIntegrationTest {
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.datasource.driver-class-name", postgres::getDriverClassName);
-        registry.add("eureka.client.enabled", () -> false);
     }
 
     @Autowired
