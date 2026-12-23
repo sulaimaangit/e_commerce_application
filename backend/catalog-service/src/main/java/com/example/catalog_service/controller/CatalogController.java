@@ -2,6 +2,7 @@ package com.example.catalog_service.controller;
 
 import com.example.catalog_service.dto.ProductFacets;
 import com.example.catalog_service.dto.ProductFilter;
+import com.example.catalog_service.dto.ProductPage;
 import com.example.catalog_service.dto.ProductRequest;
 import com.example.catalog_service.dto.ProductResponse;
 import com.example.catalog_service.dto.StockResponse;
@@ -11,7 +12,6 @@ import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -55,7 +55,7 @@ public class CatalogController {
 
     /** {@code q} is the search text ({@code search} is the older name for it); {@code sort} supersedes sortBy/direction. */
     @GetMapping("/products")
-    public Page<ProductResponse> products(@RequestParam(required = false) Long categoryId,
+    public ProductPage products(@RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Long subcategoryId,
             @RequestParam(required = false) List<Long> brandId,
             @RequestParam(required = false) BigDecimal minPrice,
@@ -69,7 +69,7 @@ public class CatalogController {
             @RequestParam(defaultValue = "asc") String direction) {
         ProductFilter filter = new ProductFilter(categoryId, subcategoryId, brandId, minPrice, maxPrice, inStock,
                 q != null ? q : search);
-        return searchService.search(filter, sort, sortBy, direction, page, size);
+        return ProductPage.from(searchService.search(filter, sort, sortBy, direction, page, size));
     }
 
     /** Counts per brand, category and subcategory for the same filters {@code /products} accepts. */
