@@ -11,7 +11,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"eureka.client.enabled=false", "app.rate-limit.strict-max=3", "app.rate-limit.session-max=5",
+        // route targets are a closed port: nothing reaches a service that may be running on this machine
+        properties = {"AUTH_SERVICE_URL=http://127.0.0.1:9", "CATALOG_SERVICE_URL=http://127.0.0.1:9",
+                "ORDER_SERVICE_URL=http://127.0.0.1:9", "app.rate-limit.strict-max=3", "app.rate-limit.session-max=5",
                 "app.rate-limit.mail-max=2", "app.rate-limit.window-seconds=60"})
 class AuthRateLimitIntegrationTest {
     @LocalServerPort int port;
@@ -33,7 +35,7 @@ class AuthRateLimitIntegrationTest {
         String ip = "203.0.113.7";
         for (int attempt = 1; attempt <= 3; attempt++) {
             assertThat(send("POST", attempt % 2 == 0 ? "/api/auth/google" : "/api/auth/login", ip).statusCode())
-                    .as("attempt " + attempt).isNotEqualTo(429); // routed on to auth-service (none registered here)
+                    .as("attempt " + attempt).isNotEqualTo(429); // routed on (to an unreachable auth-service here)
         }
         HttpResponse<String> limited = send("POST", "/api/auth/google", ip);
         assertThat(limited.statusCode()).isEqualTo(429);

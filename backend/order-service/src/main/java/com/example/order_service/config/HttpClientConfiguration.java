@@ -1,8 +1,7 @@
 package com.example.order_service.config;
 
 import com.example.order_service.client.ProductCatalogClient;
-import org.springframework.cloud.client.loadbalancer.LoadBalanced;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -20,15 +19,14 @@ public class HttpClientConfiguration {
         return RestClient.builder().requestFactory(requestFactory());
     }
 
+    /**
+     * catalog-service's address: its Compose service name locally, an internal DNS name (ECS service discovery
+     * or an internal load balancer) on AWS.
+     */
     @Bean
-    @LoadBalanced
-    RestClient.Builder loadBalancedRestClientBuilder() {
-        return RestClient.builder().requestFactory(requestFactory());
-    }
-
-    @Bean
-    ProductCatalogClient productCatalogClient(@Qualifier("loadBalancedRestClientBuilder") RestClient.Builder restClientBuilder) {
-        RestClient client = restClientBuilder.clone().baseUrl("http://catalog-service").build();
+    ProductCatalogClient productCatalogClient(RestClient.Builder restClientBuilder,
+            @Value("${app.catalog.base-url:http://localhost:8081}") String catalogBaseUrl) {
+        RestClient client = restClientBuilder.clone().baseUrl(catalogBaseUrl).build();
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client)).build()
                 .createClient(ProductCatalogClient.class);
     }

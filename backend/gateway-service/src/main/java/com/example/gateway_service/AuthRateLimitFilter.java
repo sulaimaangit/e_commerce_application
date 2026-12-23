@@ -1,7 +1,7 @@
 package com.example.gateway_service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -134,7 +134,7 @@ public class AuthRateLimitFilter implements WebFilter {
         byte[] body;
         try {
             body = objectMapper.writeValueAsBytes(error);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             return Mono.error(exception);
         }
         response.setStatusCode(HttpStatus.TOO_MANY_REQUESTS);

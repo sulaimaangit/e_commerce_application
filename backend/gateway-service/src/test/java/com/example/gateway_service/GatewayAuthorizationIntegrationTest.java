@@ -19,8 +19,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "eureka.client.enabled=false")
+// Every route points at a closed local port, so an authorised request reaches the routing layer and fails
+// there with 503 instead of hitting a service that may happen to run on this machine.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "AUTH_SERVICE_URL=http://127.0.0.1:9", "CATALOG_SERVICE_URL=http://127.0.0.1:9",
+        "ORDER_SERVICE_URL=http://127.0.0.1:9"})
 class GatewayAuthorizationIntegrationTest {
 
     @LocalServerPort
@@ -39,7 +42,7 @@ class GatewayAuthorizationIntegrationTest {
 
         assertThat(userResponse.statusCode()).isEqualTo(403);
         assertSharedError(userResponse, 403, "FORBIDDEN", "/api/products");
-        assertThat(adminResponse.statusCode()).isEqualTo(503); // Authorized; no product instance is registered in this isolated test.
+        assertThat(adminResponse.statusCode()).isEqualTo(503); // Authorized; the catalog route target is unreachable in this test.
         assertSharedError(adminResponse, 503, "SERVICE_UNAVAILABLE", "/api/products");
     }
 
@@ -53,7 +56,7 @@ class GatewayAuthorizationIntegrationTest {
             assertThat(send(client, write[0], write[1], null).statusCode()).as("anonymous " + write[1]).isEqualTo(401);
             assertThat(send(client, write[0], write[1], token("ROLE_USER")).statusCode())
                     .as("user " + write[0] + " " + write[1]).isEqualTo(403);
-            // authorised, but no catalog instance is registered in this isolated test
+            // authorised, but the catalog route target is unreachable in this test
             assertThat(send(client, write[0], write[1], token("ROLE_ADMIN")).statusCode())
                     .as("admin " + write[0] + " " + write[1]).isEqualTo(503);
         }
@@ -73,7 +76,7 @@ class GatewayAuthorizationIntegrationTest {
             assertThat(send(client, call[0], call[1], null).statusCode()).as("anonymous " + call[1]).isEqualTo(401);
             assertThat(send(client, call[0], call[1], token("ROLE_USER")).statusCode())
                     .as("user " + call[0] + " " + call[1]).isEqualTo(403);
-            // authorised and routed, but no catalog or order instance is registered in this isolated test
+            // authorised and routed, but the route targets are unreachable in this test
             assertThat(send(client, call[0], call[1], token("ROLE_ADMIN")).statusCode())
                     .as("admin " + call[0] + " " + call[1]).isEqualTo(503);
         }

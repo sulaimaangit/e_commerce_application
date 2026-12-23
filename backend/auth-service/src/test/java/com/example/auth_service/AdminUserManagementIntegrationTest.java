@@ -55,7 +55,7 @@ class AdminUserManagementIntegrationTest extends AuthIntegrationBase {
 
         var all = body(GET("/api/users?q=" + tag.toLowerCase() + "&size=50", admin).andExpect(status().isOk()));
         assertThat(all.get("totalElements").asInt()).isEqualTo(3);
-        assertThat(all.get("content").findValuesAsText("name")).containsExactlyInAnyOrder("Meera " + tag, "Ravi " + tag, "Dev " + tag);
+        assertThat(all.get("content").findValuesAsString("name")).containsExactlyInAnyOrder("Meera " + tag, "Ravi " + tag, "Dev " + tag);
         // phone by digits in any spelling, email, role, status, provider
         GET("/api/users?q=98 11 12 2233", admin).andExpect(jsonPath("$.content[0].email").value(local.getEmail()));
         GET("/api/users?q=" + google.getEmail().toUpperCase(), admin).andExpect(jsonPath("$.totalElements").value(1));

@@ -3,7 +3,7 @@ package com.example.order_service.security;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import com.example.order_service.exception.ApiErrorResponse;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -42,6 +42,9 @@ public class OrderSecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        // Stripe calls this without a token; every request is checked against its signature
+                        .requestMatchers("/api/payments/webhooks/stripe").permitAll()
+                        .requestMatchers("/api/payments/internal/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers("/api/internal/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers("/api/admin/orders/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers("/api/sales/**").hasAuthority("ROLE_ADMIN")

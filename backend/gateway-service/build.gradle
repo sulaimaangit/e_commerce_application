@@ -2,8 +2,6 @@ dependencies {
     implementation project(':common-logging')
     implementation libs.spring.cloud.gateway.webflux
     implementation libs.spring.boot.oauth2.resource.server
-    implementation libs.spring.cloud.eureka.client
-    implementation libs.spring.cloud.loadbalancer
     implementation libs.spring.boot.actuator
     implementation libs.caffeine
     developmentOnly libs.springdoc.webflux

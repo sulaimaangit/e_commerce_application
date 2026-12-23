@@ -11,7 +11,7 @@ load_database_environment() {
     key="${line%%=*}"
     value="${line#*=}"
     case "$key" in
-      TARGET_DB_HOST|DB_HOST|DB_PORT|DB_SSL_MODE|APP_DB_USERNAME|APP_DB_PASSWORD|AUTH_DB_NAME|CATALOG_DB_NAME|ORDER_DB_NAME|PAYMENT_DB_NAME)
+      TARGET_DB_HOST|DB_HOST|DB_PORT|DB_SSL_MODE|APP_DB_USERNAME|APP_DB_PASSWORD|AUTH_DB_NAME|CATALOG_DB_NAME|ORDER_DB_NAME)
         if [[ -z "${!key+x}" ]]; then
           value="${value%$'\r'}"
           if [[ "$value" == \"*\" && "$value" == *\" ]]; then value="${value:1:${#value}-2}; fi
@@ -26,15 +26,15 @@ load_database_environment() {
 
 load_database_environment
 if [[ $# -ne 2 ]]; then
-  echo "Usage: $0 <custom-format-dump> <auth|catalog|order|payment>" >&2
+  echo "Usage: $0 <custom-format-dump> <auth|catalog|order>" >&2
   exit 2
 fi
 
 dump_file="$(cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1")"
 target_database="$2"
 case "$target_database" in
-  auth|catalog|order|payment) ;;
-  *) echo "Target database must be exactly auth, catalog, order, or payment." >&2; exit 2 ;;
+  auth|catalog|order) ;;
+  *) echo "Target database must be exactly auth, catalog or order." >&2; exit 2 ;;
 esac
 [[ -r "$dump_file" ]] || { echo "Dump file is not readable: $dump_file" >&2; exit 1; }
 

@@ -14,40 +14,37 @@ spring:
         response-timeout: 5s
       server:
         webflux:
-          discovery:
-            locator:
-              enabled: false
           routes:
             - id: auth-service
-              uri: lb://auth-service
+              uri: ${AUTH_SERVICE_URL:http://localhost:8083}
               predicates:
                 - Path=/api/auth/**
             - id: catalog-service-products
-              uri: lb://catalog-service
+              uri: ${CATALOG_SERVICE_URL:http://localhost:8081}
               predicates:
                 - Path=/api/products,/api/products/**,/api/categories,/api/categories/**,/api/brands,/api/brands/**,/api/subcategories,/api/subcategories/**
             - id: auth-service-user-profile
-              uri: lb://auth-service
+              uri: ${AUTH_SERVICE_URL:http://localhost:8083}
               predicates:
                 - Path=/api/users,/api/users/**
             - id: order-service-cart
-              uri: lb://order-service
+              uri: ${ORDER_SERVICE_URL:http://localhost:8087}
               predicates:
                 - Path=/api/cart,/api/cart/**
             - id: order-service
-              uri: lb://order-service
+              uri: ${ORDER_SERVICE_URL:http://localhost:8087}
               predicates:
                 - Path=/api/orders,/api/orders/**,/api/admin/orders,/api/admin/orders/**,/api/sales,/api/sales/**
             - id: catalog-service-inventory
-              uri: lb://catalog-service
+              uri: ${CATALOG_SERVICE_URL:http://localhost:8081}
               predicates:
                 - Path=/api/inventory,/api/inventory/**,/api/admin/inventory,/api/admin/inventory/**
-            - id: payment-service
-              uri: lb://payment-service
+            - id: order-service-payments
+              uri: ${ORDER_SERVICE_URL:http://localhost:8087}
               predicates:
                 - Path=/api/payments,/api/payments/**
             - id: order-service-notifications
-              uri: lb://order-service
+              uri: ${ORDER_SERVICE_URL:http://localhost:8087}
               predicates:
                 - Path=/api/notifications,/api/notifications/**
           globalcors:
@@ -57,15 +54,6 @@ spring:
                 allowedMethods: [GET,POST,PUT,PATCH,DELETE,OPTIONS]
                 allowedHeaders: [Authorization,Content-Type,X-Requested-With]
                 allowCredentials: true
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
-    registry-fetch-interval-seconds: 5
-  instance:
-    prefer-ip-address: true
-    lease-renewal-interval-in-seconds: 10
-    lease-expiration-duration-in-seconds: 30
 app:
   jwt:
     secret: ${JWT_SECRET:VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
