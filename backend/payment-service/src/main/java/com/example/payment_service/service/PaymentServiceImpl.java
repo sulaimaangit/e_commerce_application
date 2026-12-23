@@ -192,33 +192,46 @@ public class PaymentServiceImpl implements PaymentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Incomplete Stripe webhook payload");
         }
         if (webhookEvents.insertIfNotProcessed(event.id(), Instant.now()) == 0) return;
-        boolean succeeded = "payment_intent.succeeded".equals(event.type());
-        boolean failed = "payment_intent.payment_failed".equals(event.type());
-        if (succeeded || failed) {
+        // payment_intent.payment_failed is deliberately ignored: it reports one declined attempt, and the
+        // PaymentIntent stays usable, so the customer can try another card. The order stays PENDING until a
+        // payment succeeds or the customer cancels it.
+        if ("payment_intent.succeeded".equals(event.type())) {
             Payment payment = payments.findByGatewayIntentId(event.data().object().id())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found"));
-            PaymentStatus target = succeeded ? PaymentStatus.SUCCEEDED : PaymentStatus.FAILED;
-            if (succeeded && payment.getStatus() == PaymentStatus.FAILED) {
-                markRefunded(payment, gateway.refund(payment.getGatewayIntentId(),
-                        "late-success-refund-" + payment.getOrderId()));
-                payments.save(payment);
-                publishRefunded(payment);
-            } else if (succeeded && payment.getStatus() == PaymentStatus.CANCELED) {
-                markRefunded(payment, gateway.refund(payment.getGatewayIntentId(),
-                        "late-success-refund-" + payment.getOrderId()));
-                payments.save(payment);
-                publishRefunded(payment);
-            } else if (payment.getStatus() == PaymentStatus.REQUIRES_PAYMENT) {
-                payment.setStatus(target);
-                if (succeeded) payment.setPaidAt(Instant.now());
-                payments.save(payment);
-                if (succeeded) outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
-                        new SagaEvents.PaymentSucceeded(payment.getOrderId(), payment.getId(), payment.getOwnerEmail(),
-                                payment.getPaymentMethod().name(), payment.getPaidAt()));
-                else outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
-                        new SagaEvents.PaymentFailed(payment.getOrderId(), payment.getId(),
-                                payment.getPaymentMethod().name()));
-            }
+            applySucceeded(payment);
+        }
+    }
+
+    @Override
+    @Transactional
+    public PaymentResponse simulateSuccess(Long orderId, String ownerEmail) {
+        if (!"stub".equals(gateway.name())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Not found");
+        }
+        Payment payment = payments.findTopByOrderIdOrderByCreatedAtDesc(orderId)
+                .filter(p -> p.getOwnerEmail().equalsIgnoreCase(ownerEmail))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
+        if (payment.getStatus() != PaymentStatus.REQUIRES_PAYMENT && payment.getStatus() != PaymentStatus.SUCCEEDED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This payment can no longer be completed");
+        }
+        applySucceeded(payment);
+        return PaymentResponse.from(payment);
+    }
+
+    /** A confirmed success from the provider. Late successes for a closed payment are refunded straight away. */
+    private void applySucceeded(Payment payment) {
+        if (payment.getStatus() == PaymentStatus.FAILED || payment.getStatus() == PaymentStatus.CANCELED) {
+            markRefunded(payment, gateway.refund(payment.getGatewayIntentId(),
+                    "late-success-refund-" + payment.getOrderId()));
+            payments.save(payment);
+            publishRefunded(payment);
+        } else if (payment.getStatus() == PaymentStatus.REQUIRES_PAYMENT) {
+            payment.setStatus(PaymentStatus.SUCCEEDED);
+            payment.setPaidAt(Instant.now());
+            payments.save(payment);
+            outboxEvents.publish(EventTopics.PAYMENT_EVENTS, payment.getOrderId(),
+                    new SagaEvents.PaymentSucceeded(payment.getOrderId(), payment.getId(), payment.getOwnerEmail(),
+                            payment.getPaymentMethod().name(), payment.getPaidAt()));
         }
     }
 

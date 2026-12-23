@@ -9,15 +9,30 @@
     }
     @if (payment(); as value) {
       <div class="surface payment">
-        <strong>{{ value.status }}</strong><span>{{ value.amount | currency: value.currency }}</span
-        ><small>Updated {{ value.createdAt | date: 'medium' }}</small>
+        <strong>{{ statusText() }}</strong><span>{{ value.amount | currency: value.currency }}</span
+        ><small>Started {{ value.createdAt | date: 'medium' }}</small>
+        @if (value.paidAt) {
+          <small>Paid {{ value.paidAt | date: 'medium' }}</small>
+        }
       </div>
-      @if (value.status === 'REQUIRES_PAYMENT') {
-        <p class="hint">
-          The payment intent is ready, but this frontend has no Stripe publishable key or Stripe.js
-          card form configured.
+      @if (value.status === 'SUCCEEDED') {
+        <p class="success" role="status">Thank you, your payment was received.</p>
+      } @else if (confirming()) {
+        <p class="hint" role="status">Payment submitted. Waiting for confirmation…</p>
+      } @else if (redirectFailed() && value.status === 'REQUIRES_PAYMENT') {
+        <p class="error-text" role="alert">
+          The payment was not completed. You can try again below.
         </p>
       }
+      @if (canPay()) {
+        <app-pay-now
+          [orderId]="value.orderId"
+          [clientSecret]="value.clientSecret!"
+          [amount]="value.amount"
+          (paid)="onPaid()"
+        />
+      }
+      <a class="button button-secondary" [routerLink]="['/orders', value.orderId]">View order</a>
     } @else {
       <p>Payment setup is still in progress. We’ll check again while this page is open.</p>
     }

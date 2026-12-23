@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Order } from '../../core/models/api.models';
 import { OrderService } from './order.service';
+import { canPayOnline } from '../payment/payment-rules';
 
 @Component({
   selector: 'app-order-detail-page',
@@ -32,6 +33,10 @@ export class OrderDetailPageComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  canPay(): boolean {
+    return canPayOnline(this.order());
   }
 
   canCancel(): boolean {

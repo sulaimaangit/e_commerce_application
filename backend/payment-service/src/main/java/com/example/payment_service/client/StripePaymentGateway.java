@@ -16,9 +16,15 @@ import java.time.Duration;
 @ConditionalOnProperty(name = "app.payment.provider", havingValue = "stripe")
 public class StripePaymentGateway implements PaymentGateway {
     private final RestClient client;
-    public StripePaymentGateway(@Value("${app.payment.stripe-secret-key}") String key) {
+    public StripePaymentGateway(@Value("${app.payment.stripe-secret-key}") String key,
+            @Value("${app.payment.stripe-publishable-key:}") String publishableKey) {
         if (key == null || !key.startsWith("sk_test_")) {
             throw new IllegalStateException("Stripe provider requires a Stripe test-mode key (sk_test_...)");
+        }
+        // the storefront needs it to show the card form; without it no customer could pay
+        if (publishableKey == null || !publishableKey.startsWith("pk_test_")) {
+            throw new IllegalStateException(
+                    "Stripe provider requires a Stripe test-mode publishable key (STRIPE_PUBLISHABLE_KEY=pk_test_...)");
         }
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(3));

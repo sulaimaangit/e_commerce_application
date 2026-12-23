@@ -122,6 +122,10 @@ export interface Order {
   }[];
   createdAt: string;
   updatedAt: string;
+  /** CARD, UPI, NET_BANKING or CASH_ON_DELIVERY (UNKNOWN on legacy rows). */
+  paymentMethod?: string | null;
+  /** REQUIRES_PAYMENT, SUCCEEDED, FAILED, CANCELED or REFUNDED; null before payment is set up. */
+  paymentStatus?: string | null;
 }
 export interface Cart {
   items: {
@@ -143,6 +147,8 @@ export interface Payment {
   gatewayIntentId: string | null;
   clientSecret: string | null;
   createdAt: string;
+  paymentMethod?: string | null;
+  paidAt?: string | null;
 }
 export interface ApiError {
   timestamp?: string;

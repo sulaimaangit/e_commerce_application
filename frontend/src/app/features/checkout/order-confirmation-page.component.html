@@ -26,10 +26,18 @@
         </div>
       }
     </div>
-    @if (value.status === 'PENDING') {
+    @if (canPay()) {
+      <app-pay-now
+        [orderId]="value.id"
+        [clientSecret]="value.paymentClientSecret!"
+        [amount]="value.totalAmount"
+        (paid)="onPaid()"
+      />
+    } @else if (value.status === 'PENDING' && value.paymentMethod === 'CASH_ON_DELIVERY') {
+      <p class="hint">You chose cash on delivery: pay when your order arrives.</p>
+    } @else if (value.status === 'PENDING') {
       <p class="hint">
-        We’re waiting for inventory and payment processing. This page checks again every 30 seconds
-        while it is open.
+        We’re reserving your items and setting up payment. This only takes a moment.
       </p>
     } @else if (value.status === 'CONFIRMED') {
       <p class="success">Your order is confirmed.</p>
@@ -42,12 +50,6 @@
       <a class="button button-secondary" [routerLink]="['/payment/result', value.id]"
         >View payment status</a
       >
-      @if (value.paymentClientSecret) {
-        <p class="hint">
-          A payment intent is ready. Completing card payment requires a Stripe publishable key and
-          Stripe.js, which are not configured in this frontend.
-        </p>
-      }
     }
   }
   <a class="orders-link" routerLink="/orders">View all orders</a>

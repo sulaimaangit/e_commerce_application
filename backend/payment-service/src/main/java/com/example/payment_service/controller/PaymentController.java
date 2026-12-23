@@ -1,5 +1,7 @@
 package com.example.payment_service.controller;
 
+import com.example.payment_service.client.PaymentGateway;
+import com.example.payment_service.dto.PaymentClientConfig;
 import com.example.payment_service.dto.PaymentCreateRequest;
 import com.example.payment_service.dto.PaymentResponse;
 import com.example.payment_service.service.PaymentService;
@@ -26,8 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController {
     private static final Logger log = LoggerFactory.getLogger(PaymentController.class);
     private final PaymentService paymentService;
+    private final PaymentGateway gateway;
     @Value("${app.idempotency.required:false}")
     private boolean idempotencyRequired;
+    @Value("${app.payment.stripe-publishable-key:}")
+    private String publishableKey;
 
     @PostMapping("/internal/intents")
     ResponseEntity<PaymentResponse> create(@Valid @RequestBody PaymentCreateRequest request,
@@ -47,6 +52,19 @@ public class PaymentController {
     @GetMapping("/orders/{orderId}")
     PaymentResponse getForOwner(@PathVariable Long orderId, Principal principal) {
         return paymentService.getForOwner(orderId, principal.getName());
+    }
+
+    /** What the storefront needs to collect a payment. The publishable key is public by design. */
+    @GetMapping("/config")
+    PaymentClientConfig config() {
+        String provider = gateway.name();
+        return new PaymentClientConfig(provider, "stripe".equals(provider) ? publishableKey : null);
+    }
+
+    /** Stub provider only (404 otherwise): lets a developer finish checkout without Stripe. */
+    @PostMapping("/orders/{orderId}/simulate-success")
+    PaymentResponse simulateSuccess(@PathVariable Long orderId, Principal principal) {
+        return paymentService.simulateSuccess(orderId, principal.getName());
     }
 
     @PostMapping("/internal/orders/{orderId}/refund")
