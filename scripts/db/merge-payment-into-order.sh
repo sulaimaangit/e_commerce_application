@@ -43,7 +43,7 @@ existing="$(dst -tAc "SELECT count(*) FROM payments")" || {
 [[ "$existing" == 0 ]] || { echo "order.payments already has $existing rows; refusing to copy again." >&2; exit 1; }
 
 copy() { # copy <source select> <target table(columns)>
-  src -c "\\copy ($1) TO STDOUT WITH (FORMAT binary)" | dst -c "\\copy $2 FROM STDIN WITH (FORMAT binary)"
+  src -c "\\copy ($1) TO STDOUT WITH (FORMAT csv)" | dst -c "\\copy $2 FROM STDIN WITH (FORMAT csv)"
 }
 
 PAYMENT_COLUMNS="id, order_id, owner_email, amount, currency, status, idempotency_key, gateway_intent_id,
