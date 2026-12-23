@@ -62,6 +62,7 @@ app:
   payment:
     provider: ${PAYMENT_PROVIDER:stub}
     stripe-secret-key: ${STRIPE_SECRET_KEY:}
+    stripe-publishable-key: ${STRIPE_PUBLISHABLE_KEY:}
     stripe-webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
     webhook-tolerance-seconds: ${WEBHOOK_TOLERANCE_SECONDS:300}
 management:

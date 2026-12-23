@@ -116,7 +116,14 @@ The service writes `<spring.application.name>-dd-MM-yyyy-log.txt` under `APP_LOG
 
 To disable file logging in Compose, set `SPRING_PROFILES_ACTIVE=` in `backend/.env`; console output remains enabled. To enable it locally, include `filelog` in `SPRING_PROFILES_ACTIVE` and set `APP_LOG_DIR` to a writable directory. All Java services use `Asia/Kolkata` as their JVM timezone for date-based log filenames and timestamps.
 
-The default payment provider is a local test stub. It returns an intent and client secret but does not complete payment by itself. To use Stripe test mode, set `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY=sk_test_...`, and `STRIPE_WEBHOOK_SECRET=whsec_...`. Run `stripe listen --forward-to localhost:8080/api/payments/webhooks/stripe` and use the printed webhook signing secret. The client must confirm the returned PaymentIntent using Stripe.js or another Stripe test client; Stripe then sends the signed webhook. Card details are never sent to or stored by this backend.
+### Paying for an order
+
+After an order is placed and its items are reserved, the order confirmation page shows a **Pay** box (also reachable from the order page's **Pay now** button and at `/payment/result/{orderId}`). What it shows depends on `PAYMENT_PROVIDER`:
+
+- **`stub`** (default): no real provider. The box has a **Simulate successful payment** button, which calls `POST /api/payments/orders/{orderId}/simulate-success`. That endpoint exists only with the stub (it answers `404` with Stripe), only works for the order's owner, and drives the order to `CONFIRMED` through the normal `PaymentSucceeded` event.
+- **`stripe`** (test mode): the box is Stripe's Payment Element, loaded from `js.stripe.com`. Card details go straight from the browser to Stripe and never reach this backend. Set `STRIPE_SECRET_KEY=sk_test_...`, `STRIPE_PUBLISHABLE_KEY=pk_test_...` and `STRIPE_WEBHOOK_SECRET=whsec_...` (payment-service refuses to start without both test keys), then run `stripe listen --forward-to localhost:8080/api/payments/webhooks/stripe` and use the signing secret it prints. Pay with test card `4242 4242 4242 4242`, any future expiry date and any CVC; `4000 0000 0000 0002` is declined. Stripe's signed `payment_intent.succeeded` webhook confirms the order. Without `stripe listen` (or a webhook endpoint in the Stripe dashboard), payments succeed at Stripe but orders stay `PENDING`.
+
+The storefront reads the provider and publishable key from `GET /api/payments/config` (signed in), so switching providers needs only a payment-service restart. A **declined** attempt (`payment_intent.payment_failed`) no longer cancels the order: the PaymentIntent stays open and the customer can try another card. An unpaid order stays `PENDING` with its stock reserved until it is paid or cancelled. Cash-on-delivery orders get no pay box; they also stay `PENDING`, because nothing confirms them yet.
 
 ## Sign in with Google
 

@@ -21,6 +21,12 @@
       </div>
     </div>
 
+    @if (canPay()) {
+      <p class="pay-prompt">
+        This order is waiting for payment.
+        <a class="button" [routerLink]="['/payment/result', value.id]">Pay now</a>
+      </p>
+    }
     @if (actionMessage()) {
       <p class="success" role="status">{{ actionMessage() }}</p>
     }

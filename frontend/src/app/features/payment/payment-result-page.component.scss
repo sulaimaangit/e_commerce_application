@@ -28,6 +28,10 @@
 .payment small {
   color: var(--muted);
 }
+.success {
+  color: var(--brand) !important;
+  font-weight: 700;
+}
 .hint {
   color: var(--muted);
   line-height: 1.6;

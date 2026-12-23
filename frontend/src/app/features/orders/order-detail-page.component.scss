@@ -54,3 +54,11 @@
   color: var(--brand);
   font-weight: 700;
 }
+
+.pay-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+  margin-block: 1rem;
+}

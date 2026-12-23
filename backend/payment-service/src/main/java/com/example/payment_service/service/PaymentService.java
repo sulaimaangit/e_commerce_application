@@ -14,4 +14,6 @@ public interface PaymentService {
     void cancel(Long paymentId);
     void cancelOrRefund(Long paymentId);
     void handleWebhook(String payload, String signature);
+    /** Stub provider only: completes the owner's unpaid payment as if the provider had confirmed it. */
+    PaymentResponse simulateSuccess(Long orderId, String ownerEmail);
 }

@@ -167,6 +167,53 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void stubSimulationCompletesTheOwnersUnpaidPaymentAndPublishesPaymentSucceeded() {
+        Payment unpaid = payment(PaymentStatus.REQUIRES_PAYMENT);
+        unpaid.setPaymentMethod(com.example.payment_service.entity.PaymentMethod.CARD);
+        when(gateway.name()).thenReturn("stub");
+        when(payments.findTopByOrderIdOrderByCreatedAtDesc(60L)).thenReturn(Optional.of(unpaid));
+
+        var response = service.simulateSuccess(60L, "Buyer@Example.com");
+
+        assertThat(response.status()).isEqualTo("SUCCEEDED");
+        assertThat(unpaid.getPaidAt()).isNotNull();
+        var captor = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(outboxEvents).publish(eq(EventTopics.PAYMENT_EVENTS), eq(60L), captor.capture());
+        assertThat(captor.getValue()).isInstanceOf(SagaEvents.PaymentSucceeded.class);
+    }
+
+    @Test
+    void stubSimulationIsRefusedForAnotherUserAndForTheStripeProvider() {
+        Payment unpaid = payment(PaymentStatus.REQUIRES_PAYMENT);
+        when(gateway.name()).thenReturn("stub");
+        when(payments.findTopByOrderIdOrderByCreatedAtDesc(60L)).thenReturn(Optional.of(unpaid));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.simulateSuccess(60L, "other@example.com"))
+                .hasMessageContaining("Payment not found");
+
+        when(gateway.name()).thenReturn("stripe");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.simulateSuccess(60L, "buyer@example.com"))
+                .hasMessageContaining("Not found");
+        assertThat(unpaid.getStatus()).isEqualTo(PaymentStatus.REQUIRES_PAYMENT);
+        verify(outboxEvents, never()).publish(any(), any(), any());
+    }
+
+    @Test
+    void aDeclinedAttemptLeavesThePaymentOpenSoTheCustomerCanRetry() {
+        Payment unpaid = payment(PaymentStatus.REQUIRES_PAYMENT);
+        PaymentServiceImpl withMapper = new PaymentServiceImpl(payments, webhookEvents, gateway, outboxEvents,
+                verifier, tools.jackson.databind.json.JsonMapper.builder().build(), null);
+        when(webhookEvents.insertIfNotProcessed(eq("evt_1"), any())).thenReturn(1);
+
+        withMapper.handleWebhook("""
+                {"id":"evt_1","type":"payment_intent.payment_failed","data":{"object":{"id":"pi_test_50"}}}""",
+                "sig");
+
+        assertThat(unpaid.getStatus()).isEqualTo(PaymentStatus.REQUIRES_PAYMENT);
+        verify(payments, never()).save(any());
+        verify(outboxEvents, never()).publish(any(), any(), any());
+    }
+
+    @Test
     void anAlreadyRefundedOrFailedPaymentIsLeftAloneAndPublishesNothing() {
         Payment refunded = payment(PaymentStatus.REFUNDED);
         when(payments.findById(50L)).thenReturn(Optional.of(refunded));
