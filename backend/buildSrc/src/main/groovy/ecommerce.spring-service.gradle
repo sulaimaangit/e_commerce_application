@@ -12,4 +12,14 @@ java {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // Embedded Kafka writes a ~1.5 GB broker directory per test class into the JVM temp folder and, on
+    // Windows, cannot delete it afterwards. Keep test temp files under build/ so `gradlew clean` removes them
+    // and the next run of this task starts from an empty folder.
+    def testTmp = layout.buildDirectory.dir('tmp/test-jvm')
+    systemProperty 'java.io.tmpdir', testTmp.get().asFile.absolutePath
+    doFirst {
+        def dir = testTmp.get().asFile
+        project.delete(dir)
+        dir.mkdirs()
+    }
 }
