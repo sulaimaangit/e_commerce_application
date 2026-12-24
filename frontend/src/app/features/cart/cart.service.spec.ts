@@ -52,8 +52,19 @@ describe('CartService guest cart', () => {
     service.mergeGuestCart().subscribe((count) => (failedCount = count));
     http.expectOne('/api/cart/items').flush({});
     http.expectOne('/api/cart/items').flush({}, { status: 409, statusText: 'Conflict' });
+    // the header badge re-reads the merged cart
+    http.expectOne('/api/cart').flush({ items: [], totalQuantity: 1, totalAmount: 0 });
 
     expect(failedCount).toBe(1);
     expect(localStorage.getItem(guestCartKey)).toBeNull();
+    expect(service.count()).toBe(1);
+  });
+
+  it('keeps a live count for the header badge', () => {
+    service.add(17, 2).subscribe();
+    service.add(23, 1).subscribe();
+    expect(service.count()).toBe(3);
+    service.clear().subscribe();
+    expect(service.count()).toBe(0);
   });
 });

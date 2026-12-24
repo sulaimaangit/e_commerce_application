@@ -6,75 +6,105 @@
       <a routerLink="/catalog" [queryParams]="{ categoryId: crumb.categoryId }">{{ crumb.category }}</a>
       @if (crumb.subcategoryId && crumb.subCategory) {
         <span aria-hidden="true"> › </span>
-        <a
-          routerLink="/catalog"
-          [queryParams]="{ categoryId: crumb.categoryId, subcategoryId: crumb.subcategoryId }"
-          >{{ crumb.subCategory }}</a
-        >
+        <a routerLink="/catalog" [queryParams]="{ categoryId: crumb.categoryId, subcategoryId: crumb.subcategoryId }">{{ crumb.subCategory }}</a>
       }
     } @else {
       <a routerLink="/catalog">All products</a>
     }
   </nav>
+
   @if (loading()) {
-    <div class="loading">Loading product…</div>
+    <div class="product" aria-busy="true" aria-label="Loading product">
+      <div class="photo skeleton"></div>
+      <div class="copy">
+        <div class="line skeleton w40"></div>
+        <div class="line skeleton tall w80"></div>
+        <div class="line skeleton w30"></div>
+        <div class="line skeleton w90"></div>
+        <div class="line skeleton w70"></div>
+      </div>
+    </div>
   } @else if (error()) {
-    <div class="loading">
-      <h1>Product not found</h1>
-      <p>{{ error() }}</p>
+    <div class="missing">
+      <h1>We couldn't find that product</h1>
+      <p>{{ error() }} It may have been removed from the store.</p>
+      <a class="button" routerLink="/catalog">Browse all products</a>
     </div>
   } @else if (product(); as item) {
     <div class="product">
-      <div class="photo">
-        <img
-          [src]="item.imageUrl || fallback"
-          [alt]="item.name"
-          width="720"
-          height="720"
-          fetchpriority="high"
-          decoding="async"
-        />
+      <div class="gallery">
+        <div class="photo">
+          @if (current(); as url) {
+            <img [src]="url" [alt]="item.name" width="720" height="720" fetchpriority="high" decoding="async" (error)="imageFailed(url)" />
+          } @else {
+            <div class="placeholder" role="img" [attr.aria-label]="item.name">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icon()" /></svg>
+            </div>
+          }
+        </div>
+        @if (gallery().length > 1) {
+          <div class="thumbs" role="group" aria-label="Product images">
+            @for (url of gallery(); track url; let i = $index) {
+              <button type="button" [class.active]="current() === url" [attr.aria-pressed]="current() === url"
+                [attr.aria-label]="'Show image ' + (i + 1) + ' of ' + gallery().length" (click)="select(i)">
+                <img [src]="url" alt="" width="80" height="80" loading="lazy" decoding="async" (error)="imageFailed(url)" />
+              </button>
+            }
+          </div>
+        }
       </div>
+
       <div class="copy">
         <span class="eyebrow">{{ item.brand }} · {{ item.category }}</span>
         <h1>{{ item.name }}</h1>
-        <strong class="price">{{ item.price | currency: 'INR' : 'symbol' : '1.2-2' }}</strong>
-        <p>
-          {{
-            item.description || 'No description has been added for this product yet.'
-          }}
-        </p>
-        <p class="stock" [class.out]="item.stockQuantity < 1">
-          {{ item.stockQuantity > 0 ? 'In stock and ready to ship' : 'Currently unavailable' }}
-        </p>
-        <button
-          class="button"
-          [disabled]="item.stockQuantity < 1 || adding()"
-          (click)="addToCart(item.id)"
-        >
+        <div class="buy-row">
+          <strong class="price">{{ item.price | currency: 'INR' : 'symbol' : '1.2-2' }}</strong>
+          <span class="badge" [class]="'badge ' + stock().tone">{{ stock().label }}</span>
+        </div>
+        <p class="tax">Price in Indian rupees.</p>
+        <p class="description">{{ item.description || 'No description has been added for this product yet.' }}</p>
+        <button class="button add" [disabled]="item.stockQuantity < 1 || adding()" (click)="addToCart(item.id)">
           {{ adding() ? 'Adding…' : item.stockQuantity > 0 ? 'Add to cart' : 'Out of stock' }}
         </button>
         @if (message()) {
-          <p class="cart-message" role="status">{{ message() }}</p>
+          <p class="cart-message" role="status">{{ message() }} <a routerLink="/cart">View cart →</a></p>
         }
         @if (cartError()) {
           <p class="error-text" role="alert">{{ cartError() }}</p>
         }
-        <dl>
-          <div>
-            <dt>Category</dt>
-            <dd>
-              {{ item.category }}<span>{{ item.subCategory }}</span>
-            </dd>
-          </div>
-          <div>
-            <dt>Brand</dt>
-            <dd>
-              <a routerLink="/catalog" [queryParams]="{ brandId: item.brandId }">{{ item.brand }}</a>
-            </dd>
-          </div>
+        <dl class="facts">
+          <div><dt>Brand</dt><dd><a routerLink="/catalog" [queryParams]="{ brandId: item.brandId }">{{ item.brand }}</a></dd></div>
+          <div><dt>Category</dt><dd>{{ item.category }}@if (item.subCategory) { › {{ item.subCategory }} }</dd></div>
+          @if (item.sku) { <div><dt>SKU</dt><dd>{{ item.sku }}</dd></div> }
         </dl>
       </div>
     </div>
+
+    @if (item.specs?.length) {
+      <section class="specs surface" aria-labelledby="specs-head">
+        <h2 id="specs-head">Specifications</h2>
+        <table>
+          <tbody>
+            @for (spec of item.specs; track $index) {
+              <tr><th scope="row">{{ spec.label }}</th><td>{{ spec.value }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+
+    @if (related().length) {
+      <section class="related" aria-labelledby="related-head">
+        <div class="related-head">
+          <h2 id="related-head">You might also need</h2>
+          <a routerLink="/catalog" [queryParams]="{ categoryId: item.categoryId }">More in {{ item.category }} →</a>
+        </div>
+        <div class="grid">
+          @for (other of related(); track other.id) {
+            <app-product-card [product]="other" />
+          }
+        </div>
+      </section>
+    }
   }
 </section>

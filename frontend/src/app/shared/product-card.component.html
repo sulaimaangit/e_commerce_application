@@ -1,20 +1,29 @@
 <a class="card" [routerLink]="['/catalog', product().id]"
   ><div class="image">
-    <img
-      [src]="product().imageUrl || fallback"
-      [alt]="product().name"
-      width="360"
-      height="320"
-      [attr.loading]="priority() ? 'eager' : 'lazy'"
-      [attr.fetchpriority]="priority() ? 'high' : 'auto'"
-      decoding="async"
-    /><span class="tag">{{ product().category }}</span>
+    @if (product().imageUrl && !imageFailed()) {
+      <img
+        [src]="product().imageUrl"
+        [alt]="product().name"
+        width="360"
+        height="320"
+        [attr.loading]="priority() ? 'eager' : 'lazy'"
+        [attr.fetchpriority]="priority() ? 'high' : 'auto'"
+        decoding="async"
+        (error)="imageFailed.set(true)"
+      />
+    } @else {
+      <div class="placeholder" role="img" [attr.aria-label]="product().name">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icon()" /></svg>
+      </div>
+    }
+    <span class="tag">{{ product().category }}</span>
   </div>
   <div class="details">
     <span class="brand">{{ product().brand }}</span>
     <h3>{{ product().name }}</h3>
     <div class="price-row">
-      <strong>{{ product().price | currency: 'INR' : 'symbol' : '1.2-2' }}</strong><span>{{
+      <strong>{{ product().price | currency: 'INR' : 'symbol' : '1.2-2' }}</strong>
+      <span class="stock" [class.out]="product().stockQuantity <= 0">{{
         product().stockQuantity > 0 ? 'In stock' : 'Out of stock'
       }}</span>
     </div>

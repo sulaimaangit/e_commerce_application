@@ -1,54 +1,153 @@
 <section class="hero">
   <div class="container hero-grid">
     <div class="hero-copy">
-      <span class="eyebrow">PC components &amp; peripherals</span>
-      <h1>Build the rig<br /><em>you have planned.</em></h1>
+      <span class="pill">PC components &amp; peripherals · India</span>
+      <h1>Build the rig <span class="hl">you have planned.</span></h1>
       <p>
-        Processors, graphics cards, motherboards, memory, storage, monitors and peripherals from the
-        brands builders trust, priced in rupees.
+        Processors, graphics cards, motherboards, memory, storage, monitors and peripherals from the brands builders
+        trust, priced in rupees and delivered across India.
       </p>
-      <a class="button" routerLink="/catalog"
-        >Shop components <span aria-hidden="true">→</span></a
-      >
-      <div class="trust"><span>✳ Genuine brands</span><span>✳ Built for builders</span></div>
+      <div class="cta">
+        <a class="button button-accent" routerLink="/catalog">Shop components <span aria-hidden="true">→</span></a>
+        <a class="button ghost" routerLink="/about">Why RigForge</a>
+      </div>
     </div>
-    <div class="hero-art" role="img" aria-label="Illustration of PC components">
-      <div class="sun"></div>
-      <div class="vase vase-one"></div>
-      <div class="vase vase-two"></div>
-      <div class="plant">✳</div>
-      <div class="art-label">COMPONENTS<br />PERIPHERALS<br />NO. 01</div>
+    <div class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 420 320">
+        <defs>
+          <linearGradient id="hg-card" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c6b4e" /><stop offset="1" stop-color="#173a2b" /></linearGradient>
+          <linearGradient id="hg-glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e89a3c" stop-opacity=".9" /><stop offset="1" stop-color="#e89a3c" stop-opacity="0" /></linearGradient>
+        </defs>
+        <rect x="18" y="72" width="384" height="170" rx="20" fill="url(#hg-card)" stroke="#3f8263" />
+        <rect x="18" y="242" width="384" height="16" rx="4" fill="#0f241a" />
+        <g fill="#e2b56f">@for (x of [70, 92, 114, 136, 158, 180, 202, 224, 246]; track x) { <rect [attr.x]="x" y="258" width="14" height="14" rx="2" /> }</g>
+        <g class="fan">
+          <circle cx="120" cy="157" r="62" fill="#10281d" stroke="#4d9474" stroke-width="3" />
+          <g fill="#2f6c51">@for (r of [0, 60, 120, 180, 240, 300]; track r) { <path [attr.transform]="'rotate(' + r + ' 120 157)'" d="M120 157c4-26 22-44 42-46-8 18-22 34-42 46z" /> }</g>
+          <circle cx="120" cy="157" r="13" fill="#e89a3c" />
+        </g>
+        <g class="fan fan-2">
+          <circle cx="292" cy="157" r="62" fill="#10281d" stroke="#4d9474" stroke-width="3" />
+          <g fill="#2f6c51">@for (r of [0, 60, 120, 180, 240, 300]; track r) { <path [attr.transform]="'rotate(' + r + ' 292 157)'" d="M292 157c4-26 22-44 42-46-8 18-22 34-42 46z" /> }</g>
+          <circle cx="292" cy="157" r="13" fill="#e89a3c" />
+        </g>
+        <rect x="190" y="84" width="40" height="8" rx="4" fill="url(#hg-glow)" />
+        <g class="chip">
+          <rect x="300" y="8" width="96" height="70" rx="12" fill="#f4efe2" stroke="#d8cfba" />
+          <rect x="324" y="22" width="48" height="42" rx="6" fill="#1f4d38" />
+          <path d="M351 28 339 45h8l-4 13 12-17h-8z" fill="#e89a3c" />
+        </g>
+      </svg>
     </div>
   </div>
 </section>
-<section class="container featured">
-  <div class="section-head">
-    <div>
-      <span class="eyebrow">Popular right now</span>
-      <h2>Start your build here</h2>
+
+<section class="facts container" aria-label="Shopping at RigForge">
+  <div><strong>Genuine brands</strong><span>From the brands builders trust</span></div>
+  <div><strong>Prices in INR</strong><span>No currency surprises at checkout</span></div>
+  <div><strong>Flexible payment</strong><span>UPI, cards, net banking or COD</span></div>
+  <div><strong>Order tracking</strong><span>Follow every order from your account</span></div>
+</section>
+
+@if (categories().length) {
+  <section class="container block" aria-labelledby="cat-head">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">Browse</span>
+        <h2 id="cat-head">Shop by category</h2>
+      </div>
+      <a routerLink="/catalog" class="text-link">All products →</a>
     </div>
-    <a routerLink="/catalog" class="text-link">Shop all products →</a>
-  </div>
-  @if (loading()) {
+    <ul class="cats">
+      @for (category of categories(); track category.id) {
+        <li>
+          <a routerLink="/catalog" [queryParams]="{ categoryId: category.id }">
+            <span class="cat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icon(category.name)" /></svg></span>
+            <span>{{ category.name }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+@if (loading()) {
+  <section class="container block" aria-label="Loading products" aria-busy="true">
     <div class="grid">
       @for (n of [1, 2, 3, 4]; track n) {
         <div class="skeleton" aria-hidden="true"></div>
       }
     </div>
-  } @else if (products().length) {
-    <div class="grid">
-      @for (product of products(); track product.id; let first = $first) {
-        <app-product-card [product]="product" [priority]="first" />
-      }
-    </div>
-  } @else {
+  </section>
+} @else if (!newArrivals().length && !products().length) {
+  <section class="container block">
     <p class="notice">{{ error() || 'New stock is on its way. Check back soon.' }}</p>
+  </section>
+} @else {
+  @if (newArrivals().length) {
+    <section class="container block" aria-labelledby="new-head">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Just added</span>
+          <h2 id="new-head">New arrivals</h2>
+        </div>
+        <a routerLink="/catalog" [queryParams]="{ sort: 'newest' }" class="text-link">See what's new →</a>
+      </div>
+      <div class="grid">
+        @for (product of newArrivals(); track product.id; let first = $first) {
+          <app-product-card [product]="product" [priority]="first" />
+        }
+      </div>
+    </section>
   }
-</section>
+  @if (products().length) {
+    <section class="container block" aria-labelledby="feat-head">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">In stock, ready to ship</span>
+          <h2 id="feat-head">Start your build here</h2>
+        </div>
+        <a routerLink="/catalog" [queryParams]="{ inStock: true }" class="text-link">Shop in-stock parts →</a>
+      </div>
+      <div class="grid">
+        @for (product of products(); track product.id) {
+          <app-product-card [product]="product" />
+        }
+      </div>
+    </section>
+  }
+}
+
+@if (brands().length) {
+  <section class="container block" aria-labelledby="brand-head">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">Brands we stock</span>
+        <h2 id="brand-head">Shop by brand</h2>
+      </div>
+    </div>
+    <ul class="brands">
+      @for (brand of brands(); track brand.id) {
+        <li>
+          <a routerLink="/catalog" [queryParams]="{ brandId: brand.id }">
+            <strong>{{ brand.name }}</strong>
+            <small>{{ brand.count }} {{ brand.count === 1 ? 'product' : 'products' }}</small>
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
 <section class="promise">
   <div class="container promise-inner">
-    <span class="eyebrow">Why RigForge</span>
-    <h2>Parts you can trust,<br />for builds that last.</h2>
-    <a class="text-link" routerLink="/about">About RigForge →</a>
+    <div>
+      <span class="eyebrow">Why RigForge</span>
+      <h2>Parts you can trust,<br />for builds that last.</h2>
+    </div>
+    <div class="promise-cta">
+      <p>Create an account to save addresses, check out faster and track every order.</p>
+      <a class="button button-accent" routerLink="/auth/register">Create a free account</a>
+    </div>
   </div>
 </section>

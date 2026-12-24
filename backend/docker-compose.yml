@@ -1,5 +1,14 @@
 name: e-commerce
 
+# Port map (host and container use the same number; only the storefront maps 8000 -> nginx 80):
+#   8000  frontend         storefront (nginx), the address people open
+#   8080  gateway-service  single API entry point (JWT, CORS, rate limits)
+#   8081  auth-service     accounts, sign-in, profiles
+#   8082  catalog-service  products, taxonomy, inventory
+#   8083  order-service    carts, orders, payments
+#   8025  mailpit          dev inbox   |   9092 kafka (compose network only)   |   5432 PostgreSQL (host)
+# Everything is bound to 127.0.0.1: only this machine can reach it. The Angular dev server uses 8001.
+
 x-json-logging: &json-logging
   driver: json-file
   options:
@@ -89,13 +98,13 @@ services:
   auth-service:
     <<: *java-service
     ports:
-      - "127.0.0.1:8083:8083"
+      - "127.0.0.1:8081:8081"
     build:
       context: .
       dockerfile: auth-service/Dockerfile
     environment:
       <<: *java-environment
-      SERVER_PORT: 8083
+      SERVER_PORT: 8081
       DB_HOST: ${DB_HOST:?Set DB_HOST in .env}
       DB_PORT: ${DB_PORT:?Set DB_PORT in .env}
       DB_NAME: ${AUTH_DB_NAME:?Set AUTH_DB_NAME=auth in .env}
@@ -110,7 +119,7 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       # Email (verification, password reset). Locally everything goes to Mailpit: http://127.0.0.1:8025
-      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:4200}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8000}
       MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
       MAIL_FROM: ${MAIL_FROM:-RigForge <no-reply@rigforge.local>}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
@@ -154,13 +163,13 @@ services:
     environment:
       <<: *java-environment
       SERVER_PORT: 8080
-      AUTH_SERVICE_URL: http://auth-service:8083
-      CATALOG_SERVICE_URL: http://catalog-service:8081
-      ORDER_SERVICE_URL: http://order-service:8087
+      AUTH_SERVICE_URL: http://auth-service:8081
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4200,http://localhost:3000,http://localhost:5173}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000,http://localhost:8001}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       auth-service:
         condition: service_healthy
@@ -174,7 +183,7 @@ services:
       context: ../frontend
       dockerfile: Dockerfile
     ports:
-      - "127.0.0.1:4200:80"
+      - "127.0.0.1:8000:80"
     mem_limit: 64m
     restart: unless-stopped
     logging: *json-logging
@@ -185,13 +194,13 @@ services:
   catalog-service:
     <<: *java-service
     ports:
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8082:8082"
     build:
       context: .
       dockerfile: catalog-service/Dockerfile
     environment:
       <<: *java-environment
-      SERVER_PORT: 8081
+      SERVER_PORT: 8082
       DB_HOST: ${DB_HOST:?Set DB_HOST in .env}
       DB_PORT: ${DB_PORT:?Set DB_PORT in .env}
       DB_NAME: ${CATALOG_DB_NAME:?Set CATALOG_DB_NAME=catalog in .env}
@@ -209,13 +218,13 @@ services:
   order-service:
     <<: *java-service
     ports:
-      - "127.0.0.1:8087:8087"
+      - "127.0.0.1:8083:8083"
     build:
       context: .
       dockerfile: order-service/Dockerfile
     environment:
       <<: *java-environment
-      SERVER_PORT: 8087
+      SERVER_PORT: 8083
       DB_HOST: ${DB_HOST:?Set DB_HOST in .env}
       DB_PORT: ${DB_PORT:?Set DB_PORT in .env}
       DB_NAME: ${ORDER_DB_NAME:?Set ORDER_DB_NAME=order in .env}
@@ -224,10 +233,11 @@ services:
       DB_SSL_MODE: ${DB_SSL_MODE:?Set DB_SSL_MODE in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      CATALOG_SERVICE_URL: http://catalog-service:8081
+      CATALOG_SERVICE_URL: http://catalog-service:8082
       IDEMPOTENCY_REQUIRED: ${IDEMPOTENCY_REQUIRED:-false}
       # payments (formerly payment-service): stub by default, Stripe test mode with the three keys
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-stub}
+      ALLOW_STUB_PAYMENTS: ${ALLOW_STUB_PAYMENTS:-false}   # only read by the prod profile
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}

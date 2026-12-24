@@ -1,5 +1,13 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormBuilder,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AdminService } from './admin.service';
@@ -56,6 +64,9 @@ export class AdminProductFormPageComponent implements OnInit {
     price: [0.01, [Validators.required, Validators.min(0.01)]],
     stockQuantity: [0, [Validators.required, Validators.min(0), Validators.pattern(/^\d+$/)]],
     imageUrl: ['', [Validators.maxLength(1000), Validators.pattern(/^https?:\/\/\S+$/i)]],
+    /** Extra gallery images, one address per line. */
+    images: ['', galleryValidator],
+    specs: this.fb.nonNullable.array<FormGroup<SpecControls>>([]),
   });
 
   /** Inactive entries are not offered for new choices, but stay visible if the product already uses them. */
@@ -114,7 +125,11 @@ export class AdminProductFormPageComponent implements OnInit {
           price: product.price,
           stockQuantity: product.stockQuantity,
           imageUrl: product.imageUrl ?? '',
+          images: (product.images ?? []).join('\n'),
         });
+        this.form.controls.specs.clear();
+        (product.specs ?? []).forEach((spec) => this.addSpec(spec.label, spec.value));
+        this.form.markAsPristine();
         this.loading.set(false);
       },
       error: (e) => {
@@ -164,6 +179,21 @@ export class AdminProductFormPageComponent implements OnInit {
     this.dialog.set(null);
   }
 
+  addSpec(label = '', value = ''): void {
+    if (this.form.controls.specs.length >= MAX_SPECS) return;
+    this.form.controls.specs.push(
+      this.fb.nonNullable.group({
+        label: [label, [Validators.required, Validators.maxLength(80)]],
+        value: [value, [Validators.required, Validators.maxLength(300)]],
+      }),
+    );
+  }
+  removeSpec(index: number): void {
+    this.form.controls.specs.removeAt(index);
+    this.form.markAsDirty();
+  }
+  readonly maxSpecs = MAX_SPECS;
+
   submit(): void {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.pending()) return;
@@ -174,6 +204,11 @@ export class AdminProductFormPageComponent implements OnInit {
       ...value,
       brandId: value.brandId as number,
       categoryId: value.categoryId as number,
+      images: galleryLines(value.images),
+      // rows left completely empty are ignored; half-filled rows are caught by the validators
+      specs: value.specs
+        .map((spec) => ({ label: spec.label.trim(), value: spec.value.trim() }))
+        .filter((spec) => spec.label || spec.value),
     };
     const save =
       this.productId === null
@@ -246,4 +281,20 @@ export class AdminProductFormPageComponent implements OnInit {
       mirror.set(value);
     });
   }
+}
+
+const MAX_SPECS = 30;
+const MAX_GALLERY = 8;
+type SpecControls = { label: FormControl<string>; value: FormControl<string> };
+
+export function galleryLines(text: string): string[] {
+  return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+/** Up to eight http(s) addresses, one per line. */
+function galleryValidator(control: AbstractControl<string>): ValidationErrors | null {
+  const lines = galleryLines(control.value ?? '');
+  if (lines.length > MAX_GALLERY) return { galleryCount: true };
+  if (lines.some((line) => !/^https?:\/\/\S+$/i.test(line) || line.length > 1000)) return { galleryUrl: true };
+  return null;
 }

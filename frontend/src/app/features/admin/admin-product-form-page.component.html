@@ -89,6 +89,33 @@
       <small class="field-error">{{ fieldError('imageUrl', 'Enter a valid HTTP or HTTPS URL up to 1000 characters.') }}</small>
     }
 
+    <label for="gallery">More images <span class="optional">(optional, one address per line, up to 8)</span></label>
+    <textarea id="gallery" formControlName="images" rows="3" placeholder="https://…/side-view.png"></textarea>
+    @if (form.controls.images.errors?.['galleryCount']) {
+      <small class="field-error">Add at most 8 extra images.</small>
+    } @else if (form.controls.images.errors?.['galleryUrl']) {
+      <small class="field-error">Each line must be a full http(s) address.</small>
+    } @else if (showError('images')) {
+      <small class="field-error">{{ fieldError('images', 'Check the image addresses.') }}</small>
+    }
+
+    <fieldset class="specs" formArrayName="specs">
+      <legend>Specifications <span class="optional">(optional)</span></legend>
+      @for (spec of form.controls.specs.controls; track spec; let i = $index) {
+        <div class="spec-row" [formGroupName]="i">
+          <input formControlName="label" maxlength="80" placeholder="e.g. Cores" [attr.aria-label]="'Specification ' + (i + 1) + ' name'" />
+          <input formControlName="value" maxlength="300" placeholder="e.g. 6" [attr.aria-label]="'Specification ' + (i + 1) + ' value'" />
+          <button class="button button-secondary" type="button" (click)="removeSpec(i)" [attr.aria-label]="'Remove specification ' + (i + 1)">Remove</button>
+        </div>
+        @if (spec.invalid && spec.touched) {
+          <small class="field-error">Give each specification a name and a value.</small>
+        }
+      } @empty {
+        <p class="optional">No specifications yet. They show as a table on the product page.</p>
+      }
+      <button class="button button-secondary" type="button" (click)="addSpec()" [disabled]="form.controls.specs.length >= maxSpecs">Add specification</button>
+    </fieldset>
+
     <button class="button" type="submit" [disabled]="form.invalid || pending()">
       {{ pending() ? 'Saving…' : productId === null ? 'Create product' : 'Save changes' }}
     </button>

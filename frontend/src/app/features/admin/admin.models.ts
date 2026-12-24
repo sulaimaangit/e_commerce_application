@@ -21,6 +21,9 @@ export interface ProductCreateRequest {
   categoryId: number;
   subcategoryId: number | null;
   imageUrl: string;
+  /** Extra gallery images after imageUrl. */
+  images?: string[];
+  specs?: { label: string; value: string }[];
 }
 
 export type OrderStatus =

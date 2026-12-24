@@ -81,3 +81,10 @@
   background: var(--danger);
   color: #fff;
 }
+textarea { min-height: 4.5rem; border: 1px solid var(--line); border-radius: 0.55rem; padding: 0.5rem 0.65rem; resize: vertical; }
+.optional { color: var(--muted); font-weight: 400; font-size: 0.82rem; }
+.specs { border: 1px solid var(--line); border-radius: 0.7rem; padding: 0.8rem 1rem 1rem; margin: 0.6rem 0; display: grid; gap: 0.5rem; }
+.specs legend { font-weight: 700; font-size: 0.9rem; padding: 0 0.3rem; }
+.spec-row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 0.5rem; }
+.spec-row input { min-height: 2.5rem; border: 1px solid var(--line); border-radius: 0.55rem; padding: 0.4rem 0.6rem; }
+.specs > .button { justify-self: start; }

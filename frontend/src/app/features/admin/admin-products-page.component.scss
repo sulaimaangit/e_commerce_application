@@ -94,3 +94,11 @@
   align-items: center;
   gap: 1rem;
 }
+.danger {
+  color: var(--danger);
+  border-color: #e7c4c4;
+}
+.danger:hover:not(:disabled) {
+  background: #fbeeee;
+  border-color: var(--danger);
+}

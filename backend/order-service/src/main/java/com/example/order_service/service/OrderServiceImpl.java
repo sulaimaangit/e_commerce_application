@@ -29,6 +29,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Hibernate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -120,8 +121,11 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public CustomerOrder getMine(String ownerEmail, Long id) {
-        return orderRepository.findWithItemsByIdAndOwnerEmail(id, ownerEmail)
+        CustomerOrder order = orderRepository.findWithItemsByIdAndOwnerEmail(id, ownerEmail)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        // Open-in-view is off: load the history here so the controller can show the customer's timeline.
+        Hibernate.initialize(order.getHistory());
+        return order;
     }
 
     @Override

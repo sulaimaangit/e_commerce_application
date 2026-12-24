@@ -282,6 +282,28 @@ class AdminOrderApiIntegrationTest {
     }
 
     @Test
+    void customersSeeTheirOrderTimelineWithoutWhoChangedIt() throws Exception {
+        CustomerOrder order = place("buyer@rigforge.test", "Buyer", "CARD", 701L, 1);
+        Long id = order.getId();
+        orders.paymentIntentCreated(id, 911L, order.getPaymentAttemptKey(), "pi_test_911", "s", "CARD", "stub");
+        orders.paymentSucceeded(id, 911L);
+        mvc.perform(patch("/api/admin/orders/" + id + "/status").with(admin()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"PACKED\"}")).andExpect(status().isOk());
+
+        mvc.perform(get("/api/orders/" + id).with(buyer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.timeline[*].status", contains("PENDING", "CONFIRMED", "PACKED")))
+                .andExpect(jsonPath("$.timeline[1].note").value("Payment received"))
+                .andExpect(jsonPath("$.timeline[2].at").exists())
+                // the administrator's email stays internal
+                .andExpect(jsonPath("$.timeline[2].by").doesNotExist())
+                .andExpect(jsonPath("$.timeline[2].changedBy").doesNotExist());
+        // lists stay light: no timeline per row
+        mvc.perform(get("/api/orders").with(buyer()))
+                .andExpect(jsonPath("$.content[0].timeline").doesNotExist());
+    }
+
+    @Test
     void adminCanCancelAPendingOrderAndItIsRecorded() throws Exception {
         CustomerOrder order = place("cancel@example.com", "Cancel", "CARD", 701L, 1);
         mvc.perform(post("/api/admin/orders/" + order.getId() + "/cancel").with(admin()))

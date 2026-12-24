@@ -1,5 +1,5 @@
 import { CurrencyPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
@@ -17,6 +17,10 @@ import {
 import { Brand, Category, Product, ProductQuery } from '../../core/models/api.models';
 import { TaxonomyService } from '../../core/services/taxonomy.service';
 import { ProductService } from '../catalog/product.service';
+import { ConfirmService } from '../../core/services/confirm.service';
+import { ToastService } from '../../core/services/toast.service';
+import { apiErrorMessage } from '../../core/forms/api-field-errors';
+import { AdminService } from './admin.service';
 
 type StockFilter = 'all' | 'in' | 'out';
 
@@ -30,7 +34,13 @@ type StockFilter = 'all' | 'in' | 'out';
 export class AdminProductsPageComponent implements OnInit {
   private readonly service = inject(ProductService);
   private readonly taxonomy = inject(TaxonomyService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly admin = inject(AdminService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly toast = inject(ToastService);
   private readonly requestedPage = new Subject<number>();
+  /** The product whose delete request is in flight, so only its button is disabled. */
+  readonly deletingId = signal<number | null>(null);
 
   readonly filters = new FormGroup({
     q: new FormControl('', { nonNullable: true }),
@@ -87,7 +97,8 @@ export class AdminProductsPageComponent implements OnInit {
             }),
           ),
         ),
-        takeUntilDestroyed(),
+        // ngOnInit is not an injection context, so the DestroyRef has to be passed explicitly.
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((result) => {
         this.loading.set(false);
@@ -112,6 +123,34 @@ export class AdminProductsPageComponent implements OnInit {
   goToPage(page: number): void {
     if (page < 0 || page >= this.pages()) return;
     this.requestedPage.next(page);
+  }
+  /**
+   * Removes a product from the store after confirmation. The catalog keeps a soft-deleted record,
+   * so existing orders that reference it are unaffected.
+   */
+  async remove(product: Product): Promise<void> {
+    if (this.deletingId() !== null) return;
+    const sure = await this.confirm.ask({
+      title: `Delete ${product.name}?`,
+      message: 'It will disappear from the store and from search straight away. Past orders that include it are kept.',
+      confirmLabel: 'Delete product',
+      danger: true,
+    });
+    if (!sure) return;
+    this.deletingId.set(product.id);
+    this.admin.deleteProduct(product.id).subscribe({
+      next: () => {
+        this.deletingId.set(null);
+        this.toast.show(`${product.name} deleted`);
+        // Step back a page when the last product on this page was removed.
+        const page = this.products().length === 1 && this.page() > 0 ? this.page() - 1 : this.page();
+        this.requestedPage.next(page);
+      },
+      error: (e) => {
+        this.deletingId.set(null);
+        this.toast.show(apiErrorMessage(e, 'Could not delete the product.'));
+      },
+    });
   }
   retry(): void {
     this.requestedPage.next(this.page());

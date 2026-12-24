@@ -8,6 +8,7 @@ import { AuthState } from './core/services/auth-state.service';
 
 describe('App', () => {
   beforeEach(async () => {
+    localStorage.setItem('rigforge.session', '1');
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [...appConfig.providers, provideHttpClientTesting()],
@@ -46,6 +47,23 @@ describe('App', () => {
     });
     await fixture.whenStable();
     expect(TestBed.inject(AuthState).isAuthenticated()).toBe(true);
+  });
+
+  it('skips the refresh call when nobody has signed in from this browser', async () => {
+    localStorage.removeItem('rigforge.session');
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    TestBed.inject(HttpTestingController).expectNone('/api/auth/refresh');
+    expect(TestBed.inject(AuthState).isAuthenticated()).toBe(false);
+  });
+
+  it('forgets the session hint when the refresh cookie has expired', async () => {
+    const fixture = TestBed.createComponent(App);
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/auth/refresh')
+      .flush({ status: 401, code: 'UNAUTHORIZED' }, { status: 401, statusText: 'Unauthorized' });
+    await fixture.whenStable();
+    expect(localStorage.getItem('rigforge.session')).toBeNull();
   });
 
   it('formats currency using Indian rupees and digit grouping', () => {

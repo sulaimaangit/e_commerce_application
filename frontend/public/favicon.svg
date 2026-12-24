@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>RigForge</title>
+  <rect width="64" height="64" rx="15" fill="#1f4d38"/>
+  <g stroke="#f4efe2" stroke-width="3.2" stroke-linecap="round">
+    <path d="M24 9v6M32 9v6M40 9v6M24 49v6M32 49v6M40 49v6M9 24h6M9 32h6M9 40h6M49 24h6M49 32h6M49 40h6"/>
+  </g>
+  <rect x="15" y="15" width="34" height="34" rx="6" fill="#f4efe2"/>
+  <path d="M35.5 19.5 25 34.2h6.6L28.4 44.5 39 29.8h-6.6z" fill="#e89a3c"/>
+</svg>

@@ -44,4 +44,15 @@ describe('AuthState', () => {
     expect(state.isAuthenticated()).toBe(false);
     expect(state.token()).toBeNull();
   });
+
+  it('keeps a session hint while signed in and drops it on sign-out', () => {
+    localStorage.removeItem('rigforge.session');
+    const state = new AuthState();
+    expect(state.hasSessionHint()).toBe(false);
+    state.setSession({ id: 1, name: 'A', email: 'a@example.com', token: 'h.eyJyb2xlIjoiUk9MRV9VU0VSIn0.s' });
+    expect(state.hasSessionHint()).toBe(true);
+    expect(localStorage.getItem('rigforge.session')).toBe('1');
+    state.clear();
+    expect(state.hasSessionHint()).toBe(false);
+  });
 });

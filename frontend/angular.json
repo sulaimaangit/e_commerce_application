@@ -45,6 +45,11 @@
                   "maximumError": "12kB"
                 }
               ],
+              "optimization": {
+                "scripts": true,
+                "styles": { "minify": true, "inlineCritical": false },
+                "fonts": true
+              },
               "outputHashing": "all"
             },
             "development": {
@@ -57,7 +62,7 @@
         },
         "serve": {
           "builder": "@angular/build:dev-server",
-          "options": { "proxyConfig": "proxy.conf.cjs" },
+          "options": { "proxyConfig": "proxy.conf.cjs", "port": 8001 },
           "configurations": {
             "production": {
               "buildTarget": "ecommerce-ui:build:production"

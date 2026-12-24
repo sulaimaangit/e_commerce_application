@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:8087}
+  port: ${SERVER_PORT:8083}
   tomcat:
     threads:
       max: 20
@@ -45,6 +45,8 @@ spring:
       ddl-auto: none
     open-in-view: false
     show-sql: false
+    properties:
+      hibernate.default_batch_fetch_size: 50   # an order list's items and history load in a few queries, not one per order
   flyway:
     baseline-on-migrate: true
     baseline-version: 0
@@ -52,7 +54,7 @@ app:
   idempotency:
     required: ${IDEMPOTENCY_REQUIRED:false}
   catalog:
-    base-url: ${CATALOG_SERVICE_URL:http://localhost:8081}
+    base-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
   payment:
     provider: ${PAYMENT_PROVIDER:stub}
     stripe-secret-key: ${STRIPE_SECRET_KEY:}
