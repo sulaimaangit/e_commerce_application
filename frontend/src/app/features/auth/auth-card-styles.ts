@@ -10,7 +10,7 @@ export const AUTH_CARD_STYLES = `
   input { min-height: 2.75rem; border: 1px solid var(--line); border-radius: 0.55rem; padding: 0.5rem 0.7rem; background: #fff; width: 100%; box-sizing: border-box; }
   .hint { color: var(--muted); font-size: 0.85rem; }
   .alert { color: var(--danger); font-size: 0.9rem; }
-  .success { background: #e4efe8; color: var(--brand); border-radius: 0.6rem; padding: 0.8rem 1rem; font-weight: 600; }
+  .success { background: var(--brand-tint); color: var(--brand); border-radius: 0.6rem; padding: 0.8rem 1rem; font-weight: 600; }
   .actions { display: flex; gap: 0.7rem; flex-wrap: wrap; margin-top: 1.2rem; }
   .spinner { color: var(--muted); }
 `;

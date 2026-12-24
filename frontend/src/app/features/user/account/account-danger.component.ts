@@ -19,8 +19,7 @@ import { ACCOUNT_FORM_STYLES } from './account-styles';
     <div class="zone">
       <h3>Deactivate account</h3>
       <p>
-        You'll be signed out everywhere and won't be able to sign in. Your orders and payment records are kept for
-        our records. Contact us if you change your mind and we can restore it.
+        You'll be signed out everywhere and won't be able to sign in. We keep your orders and payment records. Contact us if you change your mind and we can restore it.
       </p>
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
         @if (profile().hasPassword) {
@@ -83,7 +82,7 @@ export class AccountDangerComponent {
         next: () => {
           this.pending.set(false);
           this.auth.clear();
-          this.toast.show('Your account has been deactivated');
+          this.toast.show('Your account has been deactivated.');
           void this.router.navigateByUrl('/');
         },
         error: (e) => {

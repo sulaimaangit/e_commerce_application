@@ -220,7 +220,7 @@ describe('ConfirmEmailChangePageComponent', () => {
     const { auth, fixture, http, el } = setup();
     http.expectOne('/api/auth/confirm-email-change').flush({ email: 'new@example.com' });
     fixture.detectChanges();
-    expect(text(el)).toContain('Your email was changed');
+    expect(text(el)).toContain('Your email address has been changed');
     expect(text(el)).toContain('new@example.com');
     expect(auth.isAuthenticated()).toBe(false);
   });

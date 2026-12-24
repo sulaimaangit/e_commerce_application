@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { apiErrorInterceptor } from '../../core/interceptors/error-handler.interceptor';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { AdminCatalogSetupPageComponent } from './admin-catalog-setup-page.component';
 
 const sub = (id: number, categoryId: number, name: string, displayOrder: number, active = true) => ({
@@ -100,6 +101,74 @@ describe('AdminCatalogSetupPageComponent', () => {
     expect(request.request.body).toEqual({ name: 'Wireless' });
     request.flush(sub(300, 20, 'Wireless', 10));
     loadLists();
+  });
+
+  it('adds and renames through the real forms (submitting must not reload the page)', () => {
+    const { fixture, http, loadLists } = setup();
+    const el: HTMLElement = fixture.nativeElement;
+    fixture.componentInstance.show('subcategories');
+    fixture.componentInstance.selectCategory('20');
+    fixture.detectChanges();
+    const input = el.querySelector('#new-name') as HTMLInputElement;
+    input.value = 'Wireless';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (el.querySelector('form.add button[type=submit]') as HTMLButtonElement).click();
+    const created = http.expectOne('/api/categories/20/subcategories');
+    expect(created.request.method).toBe('POST');
+    expect(created.request.body).toEqual({ name: 'Wireless' });
+    created.flush(sub(300, 20, 'Wireless', 10));
+    loadLists();
+
+    fixture.componentInstance.show('brands');
+    fixture.componentInstance.startEdit('brand', 1, 'ASUS');
+    fixture.detectChanges();
+    const edit = el.querySelector('form.edit input') as HTMLInputElement;
+    edit.value = 'ASUS ROG';
+    edit.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (el.querySelector('form.edit button[type=submit]') as HTMLButtonElement).click();
+    const renamed = http.expectOne('/api/brands/1');
+    expect(renamed.request.method).toBe('PUT');
+    expect(renamed.request.body).toEqual({ name: 'ASUS ROG' });
+    renamed.flush({ ...brands[0], name: 'ASUS ROG' });
+    loadLists();
+  });
+
+  it('deletes a subcategory and a category after confirming, and never offers it for the fallback', async () => {
+    const { fixture, component, http, loadLists } = setup();
+    const confirm = TestBed.inject(ConfirmService);
+    const ask = vi.spyOn(confirm, 'ask').mockResolvedValue(true);
+    const el: HTMLElement = fixture.nativeElement;
+
+    component.show('categories');
+    fixture.detectChanges();
+    expect(el.querySelector('button[aria-label="Delete RAM"]')).not.toBeNull();
+    expect(el.querySelector('button[aria-label="Delete Uncategorised"]')).toBeNull();
+
+    (el.querySelector('button[aria-label="Delete RAM"]') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(ask.mock.calls[0][0].message).toContain('its 3 subcategories');
+    const deleted = http.expectOne('/api/categories/10');
+    expect(deleted.request.method).toBe('DELETE');
+    deleted.flush(null, { status: 204, statusText: 'No Content' });
+    loadLists();
+    expect(component.notice()).toBe('“RAM” deleted.');
+
+    component.show('subcategories');
+    component.selectCategory('10');
+    component.remove('subcategory', 101, 'DDR5');
+    await Promise.resolve();
+    http
+      .expectOne('/api/subcategories/101')
+      .flush({ message: 'Subcategory still has 2 products; move or delete them first' }, { status: 409, statusText: 'Conflict' });
+    expect(component.error()).toContain('still has 2 products');
+
+    // cancelled in the dialog: nothing is sent
+    ask.mockResolvedValue(false);
+    component.remove('subcategory', 100, 'DDR4');
+    await Promise.resolve();
+    http.expectNone('/api/subcategories/100');
   });
 
   it('renames a category without losing its description', () => {

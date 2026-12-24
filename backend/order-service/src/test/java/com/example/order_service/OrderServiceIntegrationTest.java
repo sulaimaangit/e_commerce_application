@@ -10,7 +10,9 @@ import static org.mockito.Mockito.mock;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -238,6 +240,36 @@ class OrderServiceIntegrationTest {
                 .andExpect(status().is2xxSuccessful());
         mockMvc.perform(get("/api/cart").with(tokenWith(false))).andExpect(status().isOk());
         mockMvc.perform(get("/api/orders").with(tokenWith(false))).andExpect(status().isOk());
+    }
+
+    @Test
+    void cartLinesCanBeResizedAndRemovedOneAtATime() throws Exception {
+        stubBook();
+        var owner = user("resize@example.com");
+        mockMvc.perform(post("/api/cart/items").with(owner).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":77,\"quantity\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalQuantity").value(2));
+        mockMvc.perform(put("/api/cart/items/77").with(owner).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].quantity").value(5))
+                .andExpect(jsonPath("$.totalQuantity").value(5));
+        // out of range, and a product that is not in the cart
+        mockMvc.perform(put("/api/cart/items/77").with(owner).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":0}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/cart/items/78").with(owner).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":1}"))
+                .andExpect(status().isNotFound());
+        // another user's cart is untouched by this one's edits
+        mockMvc.perform(put("/api/cart/items/77").with(user("someone-else@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/cart/items/77").with(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.totalQuantity").value(0));
+        // removing again is a harmless no-op
+        mockMvc.perform(delete("/api/cart/items/77").with(owner)).andExpect(status().isOk());
     }
 
     private MvcResult createOrder(UUID key, String request) throws Exception {

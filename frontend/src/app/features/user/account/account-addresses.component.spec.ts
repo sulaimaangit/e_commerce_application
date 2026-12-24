@@ -81,7 +81,7 @@ describe('AccountAddressesComponent', () => {
     http.expectOne('/api/users/me/addresses').flush([address(1, 'Home', true)]);
     fixture.detectChanges();
     expect(el.querySelectorAll('li').length).toBe(1);
-    expect(TestBed.inject(ToastService).message()).toBe('Address deleted');
+    expect(TestBed.inject(ToastService).message()).toBe('Address deleted.');
   });
 
   it('opens the form to add, and closes it on cancel', () => {

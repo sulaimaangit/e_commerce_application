@@ -10,6 +10,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,6 +50,12 @@ public class TaxonomyController {
         return taxonomy.deactivateCategory(id);
     }
 
+    @DeleteMapping("/categories/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteCategory(@PathVariable Long id) {
+        taxonomy.deleteCategory(id);
+    }
+
     @GetMapping("/categories/{id}/subcategories")
     public List<SubcategoryResponse> subcategories(@PathVariable Long id,
             @RequestParam(defaultValue = "false") boolean includeInactive, Authentication authentication) {
@@ -71,5 +78,11 @@ public class TaxonomyController {
     @PatchMapping("/subcategories/{id}/deactivate")
     public SubcategoryResponse deactivateSubcategory(@PathVariable Long id) {
         return taxonomy.deactivateSubcategory(id);
+    }
+
+    @DeleteMapping("/subcategories/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteSubcategory(@PathVariable Long id) {
+        taxonomy.deleteSubcategory(id);
     }
 }

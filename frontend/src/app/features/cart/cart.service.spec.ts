@@ -25,8 +25,12 @@ describe('CartService guest cart', () => {
   });
 
   it('stores only product ids and quantities before authentication', () => {
-    service.add(17, 2).subscribe();
+    let name = '';
+    service.add(17, 2).subscribe((cart) => (name = cart.items[0].productName));
 
+    // only the name is looked up, from the public product API
+    http.expectOne('/api/products/17').flush({ id: 17, name: 'Ryzen 7 7700X' });
+    expect(name).toBe('Ryzen 7 7700X');
     expect(JSON.parse(localStorage.getItem(guestCartKey) ?? 'null')).toEqual([
       { productId: 17, quantity: 2 },
     ]);
@@ -65,6 +69,46 @@ describe('CartService guest cart', () => {
     service.add(23, 1).subscribe();
     expect(service.count()).toBe(3);
     service.clear().subscribe();
+    expect(service.count()).toBe(0);
+    http.match(() => true).forEach((request) => request.flush({}));
+  });
+
+  it('changes and removes guest lines locally', () => {
+    service.add(17, 2).subscribe();
+    service.add(23, 1).subscribe();
+    service.setQuantity(17, 5).subscribe();
+    expect(JSON.parse(localStorage.getItem(guestCartKey) ?? 'null')).toEqual([
+      { productId: 17, quantity: 5 },
+      { productId: 23, quantity: 1 },
+    ]);
+    expect(service.count()).toBe(6);
+    service.remove(17).subscribe();
+    expect(JSON.parse(localStorage.getItem(guestCartKey) ?? 'null')).toEqual([{ productId: 23, quantity: 1 }]);
+    expect(service.count()).toBe(1);
+    http.expectNone('/api/cart/items/17');
+    // a product that no longer loads keeps its placeholder name instead of breaking the cart
+    http.match('/api/products/23').forEach((request) => request.flush({}, { status: 404, statusText: 'Not Found' }));
+    http.match('/api/products/17').forEach((request) => request.flush({ id: 17, name: 'CPU' }));
+  });
+
+  it('sends quantity changes and removals for a signed-in cart', () => {
+    TestBed.inject(AuthState).setSession({
+      id: 1,
+      name: 'Buyer',
+      email: 'buyer@example.com',
+      token: 'header.eyJyb2xlIjoiUk9MRV9VU0VSIn0.signature',
+    });
+    service.setQuantity(17, 4).subscribe();
+    const put = http.expectOne('/api/cart/items/17');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ quantity: 4 });
+    put.flush({ items: [], totalQuantity: 4, totalAmount: 0 });
+    expect(service.count()).toBe(4);
+
+    service.remove(17).subscribe();
+    const del = http.expectOne('/api/cart/items/17');
+    expect(del.request.method).toBe('DELETE');
+    del.flush({ items: [], totalQuantity: 0, totalAmount: 0 });
     expect(service.count()).toBe(0);
   });
 });

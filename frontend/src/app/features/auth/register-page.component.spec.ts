@@ -34,7 +34,7 @@ describe('RegisterPageComponent', () => {
     await Promise.resolve();
     expect(TestBed.inject(AuthState).isAuthenticated()).toBe(true);
     expect(TestBed.inject(AuthState).isEmailVerified()).toBe(false);
-    expect(TestBed.inject(ToastService).message()).toContain('verify it to place orders');
+    expect(TestBed.inject(ToastService).message()).toContain('Verify it to place orders');
   });
 
   it('rejects malformed and overlong addresses before calling the server, with a clear message', () => {

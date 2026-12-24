@@ -130,7 +130,7 @@ td small {
   height: 2.75rem;
   border-radius: 0.5rem;
   object-fit: cover;
-  background: #eceee9;
+  background: #eceff5;
   display: grid;
   place-items: center;
   color: var(--muted);
@@ -166,7 +166,7 @@ td small {
   display: block;
   height: 1.1rem;
   border-radius: 0.4rem;
-  background: linear-gradient(100deg, #e9ece6 20%, #f4f5f2 40%, #e9ece6 60%);
+  background: linear-gradient(100deg, #e8ebf3 20%, #f3f5fa 40%, #e8ebf3 60%);
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite;
 }

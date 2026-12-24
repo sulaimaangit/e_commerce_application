@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable, forkJoin } from 'rxjs';
 import { Brand, Category, Subcategory } from '../../core/models/api.models';
 import { TaxonomyService } from '../../core/services/taxonomy.service';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { apiErrorMessage } from '../../core/forms/api-field-errors';
 
 type Tab = 'brands' | 'categories' | 'subcategories';
@@ -21,6 +22,7 @@ const ORDER_STEP = 10;
 })
 export class AdminCatalogSetupPageComponent implements OnInit {
   private readonly taxonomy = inject(TaxonomyService);
+  private readonly confirm = inject(ConfirmService);
 
   readonly tab = signal<Tab>('brands');
   readonly brands = signal<Brand[]>([]);
@@ -40,6 +42,9 @@ export class AdminCatalogSetupPageComponent implements OnInit {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(100)],
   });
+  /** Without a [formGroup] a form does a native submit (a full page reload) and (ngSubmit) never fires. */
+  readonly addForm = new FormGroup({ name: this.newName });
+  readonly editForm = new FormGroup({ name: this.editName });
 
   readonly selectedCategory = computed(() =>
     this.categories().find((category) => category.id === this.selectedCategoryId()),
@@ -140,6 +145,25 @@ export class AdminCatalogSetupPageComponent implements OnInit {
             })
           : this.taxonomy.updateSubcategory(id, { name, active: true });
     this.run(request, `“${name}” is active again.`);
+  }
+
+  // ----- delete -----
+  /** Permanent, unlike deactivate; the API refuses while live products still use the entry. */
+  async remove(kind: 'category' | 'subcategory', id: number, name: string, subcategoryCount = 0): Promise<void> {
+    if (this.busy()) return;
+    const sure = await this.confirm.ask({
+      title: `Delete this ${kind}?`,
+      message:
+        kind === 'category'
+          ? `“${name}”${subcategoryCount ? ` and its ${subcategoryCount} ${subcategoryCount === 1 ? 'subcategory' : 'subcategories'}` : ''} will be removed permanently. This cannot be undone. A category that still has products cannot be deleted.`
+          : `“${name}” will be removed permanently. This cannot be undone. A subcategory that still has products cannot be deleted.`,
+      confirmLabel: `Delete ${kind}`,
+      danger: true,
+    });
+    if (!sure) return;
+    const request =
+      kind === 'category' ? this.taxonomy.deleteCategory(id) : this.taxonomy.deleteSubcategory(id);
+    this.run(request, `“${name}” deleted.`, () => this.cancelEdit());
   }
 
   // ----- reorder -----

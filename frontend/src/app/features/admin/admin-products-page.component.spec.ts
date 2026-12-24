@@ -69,7 +69,7 @@ describe('AdminProductsPageComponent delete', () => {
     const request = http.expectOne('/api/products/7');
     expect(request.request.method).toBe('DELETE');
     request.flush(null, { status: 204, statusText: 'No Content' });
-    expect(show).toHaveBeenCalledWith('i5 10400 deleted');
+    expect(show).toHaveBeenCalledWith('i5 10400 deleted.');
     http.expectOne((r) => r.url === '/api/products' && r.params.get('page') === '0').flush(page([product(8, 'Ryzen 5')]));
     fixture.detectChanges();
     expect(el.textContent).not.toContain('i5 10400');

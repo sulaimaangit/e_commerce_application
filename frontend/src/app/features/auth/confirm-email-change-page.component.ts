@@ -21,10 +21,9 @@ type Phase = 'checking' | 'changed' | 'invalid';
           <p class="spinner" role="status">One moment.</p>
         }
         @case ('changed') {
-          <h1>Your email was changed</h1>
+          <h1>Your email address has been changed</h1>
           <p class="success" role="status">
-            Your sign-in email is now <strong>{{ email() }}</strong>. For your security you've been signed out
-            everywhere; sign in again with the new address.
+            Your sign-in email is now <strong>{{ email() }}</strong>. For your security, you've been signed out everywhere. Sign in again with your new address.
           </p>
           <div class="actions"><a class="button" routerLink="/auth/login">Sign in</a></div>
         }

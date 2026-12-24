@@ -94,7 +94,7 @@ export class AccountPasswordComponent {
     this.users.changePassword(newPassword, this.profile().hasPassword ? currentPassword : undefined).subscribe({
       next: () => {
         this.pending.set(false);
-        this.toast.show(this.profile().hasPassword ? 'Password changed' : 'Password set');
+        this.toast.show(this.profile().hasPassword ? 'Password changed.' : 'Password set.');
         this.form.reset({ currentPassword: '', newPassword: '', confirm: '' });
         this.form.markAsPristine();
         this.dirtyChange.emit(false);

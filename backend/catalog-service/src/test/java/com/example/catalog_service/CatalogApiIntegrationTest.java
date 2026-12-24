@@ -164,6 +164,7 @@ class CatalogApiIntegrationTest {
                 {"POST", "/api/categories"}, {"PUT", "/api/categories/" + ram},
                 {"PATCH", "/api/categories/" + ram + "/deactivate"}, {"POST", "/api/categories/" + ram + "/subcategories"},
                 {"PUT", "/api/subcategories/1"}, {"PATCH", "/api/subcategories/1/deactivate"},
+                {"DELETE", "/api/categories/" + ram}, {"DELETE", "/api/subcategories/1"},
                 {"POST", "/api/products"}, {"PUT", "/api/products/1"}, {"DELETE", "/api/products/1"}};
         for (String[] write : writes) {
             var request = switch (write[0]) {
@@ -304,6 +305,44 @@ class CatalogApiIntegrationTest {
     }
 
     @Test
+    void subcategoriesAndCategoriesCanBeDeletedOnceNoLiveProductUsesThem() throws Exception {
+        long brand = idOfBrand("Intel");
+        long category = body(send(post("/api/categories"), admin(), "{\"name\":\"Doomed " + UNIQUE.incrementAndGet() + "\"}")
+                .andExpect(status().isCreated())).get("id").asLong();
+        long keep = body(send(post("/api/categories/" + category + "/subcategories"), admin(), "{\"name\":\"Keep\"}")
+                .andExpect(status().isCreated())).get("id").asLong();
+        long drop = body(send(post("/api/categories/" + category + "/subcategories"), admin(), "{\"name\":\"Drop\"}")
+                .andExpect(status().isCreated())).get("id").asLong();
+        long live = createProduct("Live " + UNIQUE.incrementAndGet(), "10", 1, brand, category, keep);
+        long gone = createProduct("Gone " + UNIQUE.incrementAndGet(), "10", 1, brand, category, drop);
+        send(delete("/api/products/" + gone), admin(), null).andExpect(status().isNoContent());
+
+        // a subcategory used only by a deleted product can go; one with a live product cannot
+        send(delete("/api/subcategories/" + drop), admin(), null).andExpect(status().isNoContent());
+        send(get("/api/categories/" + category + "/subcategories?includeInactive=true"), admin(), null)
+                .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].id").value(keep));
+        send(delete("/api/subcategories/" + keep), admin(), null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Subcategory still has 1 product; move or delete them first"));
+        send(delete("/api/categories/" + category), admin(), null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Category still has 1 product; move or delete them first"));
+
+        // once the live product is moved away, the category goes with its remaining subcategory
+        send(put("/api/products/" + live), admin(), """
+                {"name":"Moved","price":10,"stockQuantity":1,"brandId":%d,"categoryId":%d}
+                """.formatted(brand, idOfCategory("Mouse"))).andExpect(status().isOk());
+        send(delete("/api/categories/" + category), admin(), null).andExpect(status().isNoContent());
+        send(get("/api/categories?includeInactive=true"), admin(), null)
+                .andExpect(jsonPath("$[?(@.id==" + category + ")]").isEmpty());
+        send(delete("/api/categories/" + category), admin(), null).andExpect(status().isNotFound());
+        send(delete("/api/subcategories/" + keep), admin(), null).andExpect(status().isNotFound());
+        send(get("/api/products/" + live), null, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.categoryId").value(idOfCategory("Mouse")));
+
+        // the fallback category is never deleted
+        send(delete("/api/categories/" + idOfCategory("Uncategorised")), admin(), null).andExpect(status().isConflict());
+    }
+
+    @Test
     void deactivationRulesAndInactiveVisibility() throws Exception {
         // brand: deactivate even though products use it; it leaves the public list but products stay visible
         long brand = body(send(post("/api/brands"), admin(), "{\"name\":\"Retiring " + UNIQUE.incrementAndGet() + "\"}")
@@ -319,7 +358,7 @@ class CatalogApiIntegrationTest {
         send(patch("/api/subcategories/" + sub + "/deactivate"), admin(), null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(false));
         send(patch("/api/categories/" + category + "/deactivate"), admin(), null).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("1 products")));
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("0 active subcategories and 1 product;")));
         // once the product is reassigned (here: removed from the shop) the category can be switched off
         send(delete("/api/products/" + product), admin(), null).andExpect(status().isNoContent());
         send(patch("/api/categories/" + category + "/deactivate"), admin(), null).andExpect(status().isOk())

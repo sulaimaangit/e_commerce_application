@@ -45,7 +45,7 @@ import { INFO_PAGES } from './info-content';
     .intro { font-size: 1.1rem; color: var(--muted); line-height: 1.7; margin: 1.5rem 0 0.5rem; }
     section { border-top: 1px solid var(--line); padding-top: 1.2rem; margin-top: 1.6rem; }
     h2 { font-size: 1.15rem; margin: 0 0 0.6rem; letter-spacing: -0.02em; }
-    section p { line-height: 1.75; color: #3d4740; margin: 0.4rem 0; }
+    section p { line-height: 1.75; color: #3a4157; margin: 0.4rem 0; }
     .more { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; margin-top: 2.5rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
     .more a { color: var(--brand); font-weight: 650; }
   `,

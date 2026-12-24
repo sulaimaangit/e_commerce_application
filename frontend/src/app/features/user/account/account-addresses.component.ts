@@ -17,11 +17,11 @@ import { ACCOUNT_FORM_STYLES } from './account-styles';
     li { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; background: #fff; }
     li.default { border-color: var(--brand); }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-    .tag { font-size: 0.72rem; font-weight: 800; color: var(--brand); background: #e4efe8; border-radius: 999px; padding: 0.1rem 0.6rem; }
+    .tag { font-size: 0.72rem; font-weight: 800; color: var(--brand); background: var(--brand-tint); border-radius: 999px; padding: 0.1rem 0.6rem; }
     address { font-style: normal; line-height: 1.5; margin: 0.4rem 0; }
     .link { font: inherit; font-weight: 700; font-size: 0.85rem; color: var(--brand); background: none; border: 0; padding: 0.2rem 0.4rem; cursor: pointer; }
     .link.danger { color: var(--danger); } .empty { color: var(--muted); }
-    .skeleton { height: 7rem; border-radius: var(--radius); background: linear-gradient(100deg, #e9ece6 20%, #f4f5f2 40%, #e9ece6 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+    .skeleton { height: 7rem; border-radius: var(--radius); background: linear-gradient(100deg, #e8ebf3 20%, #f3f5fa 40%, #e8ebf3 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
     @keyframes shimmer { to { background-position-x: -200%; } }`,
   template: `
     @if (loading()) {
@@ -114,14 +114,14 @@ export class AccountAddressesComponent implements OnInit {
 
   onSaved(address: SavedAddress): void {
     this.editing.set(null);
-    this.toast.show(`Address “${address.label}” saved`);
+    this.toast.show(`Address “${address.label}” saved.`);
     this.reloadList();
   }
 
   makeDefault(address: SavedAddress): void {
     this.users.makeDefault(address.id).subscribe({
       next: () => {
-        this.toast.show(`“${address.label}” is now your default address`);
+        this.toast.show(`“${address.label}” is now your default address.`);
         this.reloadList();
       },
       error: (e) => this.toast.show(apiErrorMessage(e, 'We could not change your default address.')),
@@ -138,7 +138,7 @@ export class AccountAddressesComponent implements OnInit {
     if (!sure) return;
     this.users.deleteAddress(address.id).subscribe({
       next: () => {
-        this.toast.show('Address deleted');
+        this.toast.show('Address deleted.');
         this.reloadList();
       },
       error: (e) => this.toast.show(apiErrorMessage(e, 'We could not delete that address.')),

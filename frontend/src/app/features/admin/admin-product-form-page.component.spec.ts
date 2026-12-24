@@ -82,9 +82,8 @@ describe('AdminProductFormPageComponent', () => {
     expect(navigate).toHaveBeenCalledWith('/admin/products');
   });
 
-  it('filters subcategories by category and hides them when the category has none', () => {
+  it('filters subcategories by category and clears the choice when the category changes', () => {
     const { component } = setup(null);
-    expect(component.showSubcategory()).toBe(true);
     expect(component.form.controls.subcategoryId.disabled).toBe(true);
 
     component.form.controls.categoryId.setValue(10);
@@ -93,7 +92,8 @@ describe('AdminProductFormPageComponent', () => {
 
     component.form.controls.subcategoryId.setValue(101);
     component.form.controls.categoryId.setValue(20);
-    expect(component.showSubcategory()).toBe(false);
+    expect(component.subcategoryOptions()).toEqual([]);
+    expect(component.form.controls.subcategoryId.enabled).toBe(true);
     expect(component.form.controls.subcategoryId.value).toBeNull();
   });
 

@@ -44,20 +44,18 @@
       </div>
     </div>
 
-    @if (showSubcategory()) {
-      <label for="subcategory">Subcategory (optional)</label>
-      <select id="subcategory" formControlName="subcategoryId">
-        <option [ngValue]="null">{{ categoryId() === null ? 'Choose a category first' : 'No subcategory' }}</option>
-        @for (sub of subcategoryOptions(); track sub.id) {
-          <option [ngValue]="sub.id">{{ sub.name }}{{ sub.active ? '' : ' (inactive)' }}</option>
-        }
-        @if (categoryId() !== null) {
-          <option [ngValue]="addNew">+ Add new subcategory…</option>
-        }
-      </select>
-      @if (showError('subcategoryId')) {
-        <small class="field-error">{{ fieldError('subcategoryId', 'Select a valid subcategory.') }}</small>
+    <label for="subcategory">Subcategory (optional)</label>
+    <select id="subcategory" formControlName="subcategoryId">
+      <option [ngValue]="null">{{ categoryId() === null ? 'Choose a category first' : 'No subcategory' }}</option>
+      @for (sub of subcategoryOptions(); track sub.id) {
+        <option [ngValue]="sub.id">{{ sub.name }}{{ sub.active ? '' : ' (inactive)' }}</option>
       }
+      @if (categoryId() !== null) {
+        <option [ngValue]="addNew">+ Add new subcategory…</option>
+      }
+    </select>
+    @if (showError('subcategoryId')) {
+      <small class="field-error">{{ fieldError('subcategoryId', 'Select a valid subcategory.') }}</small>
     }
 
     <label for="description">Description</label>

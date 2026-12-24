@@ -132,3 +132,7 @@ input {
 .empty {
   color: var(--muted);
 }
+.actions .danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}

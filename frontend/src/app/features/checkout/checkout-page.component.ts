@@ -205,7 +205,7 @@ export class CheckoutPageComponent implements OnInit {
         isDefault: this.saved().length === 0,
       })
       .subscribe({
-        next: () => this.toast.show('Address saved to your account'),
+        next: () => this.toast.show('Address saved to your account.'),
         error: () => this.toast.show('Your order is going ahead, but the address could not be saved.'),
       });
   }

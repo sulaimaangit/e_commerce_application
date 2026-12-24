@@ -14,8 +14,8 @@ export type BadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
       font-size: 0.75rem;
       font-weight: 700;
       white-space: nowrap;
-      background: #eceee9;
-      color: #3f463f;
+      background: #eceff5;
+      color: #3a4157;
     }
     .info { background: #e4eefb; color: #1d4b86; }
     .success { background: #e1f3e8; color: #17603a; }

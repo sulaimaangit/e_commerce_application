@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { BadgeComponent } from '../../shared/badge.component';
 import { CopyButtonComponent } from '../../shared/copy-button.component';
 import { apiErrorMessage } from '../../core/forms/api-field-errors';
@@ -45,13 +45,13 @@ import { StockAdjustDialogComponent } from './stock-adjust-dialog.component';
           <button class="button button-secondary" type="button" (click)="act.set('WRITE_OFF')">Write off</button>
         </div>
 
-        <form class="threshold" (ngSubmit)="saveThreshold()">
+        <form class="threshold" [formGroup]="thresholdForm" (ngSubmit)="saveThreshold()">
           <label for="threshold">Low-stock threshold</label>
           <div>
             <input id="threshold" type="number" min="0" step="1" [formControl]="threshold" />
             <button class="button button-secondary" type="submit" [disabled]="busy() || threshold.invalid || !thresholdChanged()">Save</button>
           </div>
-          <small>Counts as low stock when available is at or below this number. Default 5.</small>
+          <small>A product counts as low stock when its available quantity is at or below this number (default 5).</small>
           @if (thresholdMessage()) { <small class="ok" role="status">{{ thresholdMessage() }}</small> }
         </form>
         @if (error()) { <p class="error-text" role="alert">{{ error() }}</p> }
@@ -66,7 +66,7 @@ import { StockAdjustDialogComponent } from './stock-adjust-dialog.component';
               @for (m of d.movements; track m.id) {
                 <tr>
                   <td>{{ m.at | date: dateTime : ist }}</td>
-                  <td>{{ movementLabel[m.type] }}@if (m.orderId) { <small>order #{{ m.orderId }}</small> }</td>
+                  <td>{{ movementLabel[m.type] }}@if (m.orderId) { <small>Order #{{ m.orderId }}</small> }</td>
                   <td class="num" [class.neg]="delta(m) < 0" [class.pos]="delta(m) > 0">
                     {{ delta(m) > 0 ? '+' : '' }}{{ delta(m) }}
                   </td>
@@ -117,7 +117,7 @@ import { StockAdjustDialogComponent } from './stock-adjust-dialog.component';
     th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
     td small { display: block; color: var(--muted); }
     .num { text-align: right; white-space: nowrap; } .pos { color: #17603a; font-weight: 700; } .neg { color: #912323; font-weight: 700; }
-    .skeleton { height: 20rem; border-radius: 1rem; background: linear-gradient(100deg, #e9ece6 20%, #f4f5f2 40%, #e9ece6 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+    .skeleton { height: 20rem; border-radius: 1rem; background: linear-gradient(100deg, #e8ebf3 20%, #f3f5fa 40%, #e8ebf3 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
     @keyframes shimmer { to { background-position-x: -200%; } }
   `,
 })
@@ -142,6 +142,8 @@ export class InventoryDrawerComponent implements OnInit {
   readonly thresholdMessage = signal('');
   readonly act = signal<StockChange | null>(null);
   readonly threshold = new FormControl(5, { nonNullable: true, validators: [Validators.required, Validators.min(0)] });
+  /** Without a [formGroup] the form does a native submit (a full page reload) and (ngSubmit) never fires. */
+  readonly thresholdForm = new FormGroup({ threshold: this.threshold });
   /** A method, not a computed: form control values are not signals, so a computed would never update. */
   thresholdChanged(): boolean {
     return this.threshold.value !== this.detail()?.stock.lowStockThreshold;

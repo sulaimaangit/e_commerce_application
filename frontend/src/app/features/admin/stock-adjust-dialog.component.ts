@@ -67,9 +67,9 @@ const REASONS: Record<StockChange, string[]> = {
       } @else {
         <div class="review" role="status">
           <p>
-            Please confirm: <strong>{{ title() }}</strong> — on hand will change
+            Please confirm: <strong>{{ title() }}</strong>. On hand changes from
             <strong>{{ row().onHand }} → {{ newOnHand() }}</strong>
-            ({{ delta() > 0 ? '+' : '' }}{{ delta() }}), available becomes
+            ({{ delta() > 0 ? '+' : '' }}{{ delta() }}) and available stock becomes
             <strong>{{ newOnHand() - row().reserved }}</strong>.
           </p>
           <p class="why">Reason: {{ form.controls.reason.value }}</p>

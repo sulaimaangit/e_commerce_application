@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { inject } from '@angular/core';
 import { TaxonomyService } from '../../core/services/taxonomy.service';
 import { apiErrorMessage } from '../../core/forms/api-field-errors';
@@ -20,7 +20,7 @@ export type TaxonomyKind = 'brand' | 'category' | 'subcategory';
       [attr.aria-label]="'Add new ' + kind()"
       (keydown.escape)="closed.emit()"
     >
-      <form (ngSubmit)="submit()" novalidate>
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <h2>Add new {{ kind() }}</h2>
         <label for="taxonomy-name">Name</label>
         <input
@@ -100,6 +100,8 @@ export class AddTaxonomyDialogComponent {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(100)],
   });
+  /** Without a [formGroup] the form does a native submit (a full page reload) and (ngSubmit) never fires. */
+  readonly form = new FormGroup({ name: this.name });
   readonly pending = signal(false);
   readonly error = signal('');
   readonly fieldError = signal('');

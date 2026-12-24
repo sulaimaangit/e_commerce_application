@@ -67,6 +67,24 @@ public class CartService {
         return new CartResponse(List.copyOf(responses), totalQuantity, totalAmount);
     }
 
+    /** Sets one line's quantity (1-100). 404 if the product is not in this cart. */
+    public CartResponse setQuantity(String ownerEmail, Long productId, int quantity) {
+        if (quantity < 1 || quantity > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "quantity must be between 1 and 100");
+        }
+        CartItem item = cartItemRepository.findByOwnerEmailAndProductId(ownerEmail, productId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "That product is not in your cart"));
+        item.setQuantity(quantity);
+        cartItemRepository.save(item);
+        return get(ownerEmail);
+    }
+
+    /** Removes one line; removing a product that is not in the cart is a no-op, so retries are safe. */
+    public CartResponse remove(String ownerEmail, Long productId) {
+        cartItemRepository.findByOwnerEmailAndProductId(ownerEmail, productId).ifPresent(cartItemRepository::delete);
+        return get(ownerEmail);
+    }
+
     public void clear(String ownerEmail) {
         cartItemRepository.deleteAllByOwnerEmail(ownerEmail);
     }

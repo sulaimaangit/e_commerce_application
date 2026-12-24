@@ -50,6 +50,10 @@ export class TaxonomyService {
   deactivateCategory(id: number) {
     return this.api.patch<Category>(`/categories/${id}/deactivate`, {});
   }
+  /** Removes a category and its subcategories; refused (409) while live products are filed under it. */
+  deleteCategory(id: number) {
+    return this.api.delete<void>(`/categories/${id}`);
+  }
 
   createSubcategory(categoryId: number, input: SubcategoryInput) {
     return this.api.post<Subcategory>(`/categories/${categoryId}/subcategories`, input);
@@ -59,5 +63,9 @@ export class TaxonomyService {
   }
   deactivateSubcategory(id: number) {
     return this.api.patch<Subcategory>(`/subcategories/${id}/deactivate`, {});
+  }
+  /** Removes a subcategory; refused (409) while live products use it. */
+  deleteSubcategory(id: number) {
+    return this.api.delete<void>(`/subcategories/${id}`);
   }
 }

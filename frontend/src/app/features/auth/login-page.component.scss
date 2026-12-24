@@ -11,22 +11,28 @@
 .auth-photo {
   min-height: 13rem;
   padding: 2rem;
-  background: linear-gradient(145deg, #e3eadf, #c8d3c2);
+  background: var(--grad-night);
+  color: #fff;
   display: flex;
   flex-direction: column;
   justify-content: end;
 }
 .auth-photo h1 {
-  font:
-    400 clamp(2rem, 6vw, 3.3rem)/1 Georgia,
-    serif;
-  letter-spacing: -0.05em;
+  font-size: clamp(2rem, 5.5vw, 3.2rem);
+  font-weight: 850;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  background: linear-gradient(90deg, #fff 0%, #c7d2fe 60%, #fdba74 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
   margin: 0.8rem 0;
 }
 .auth-photo p {
   margin: 0;
-  color: #566458;
+  color: var(--night-text);
 }
+.auth-photo .eyebrow { color: #a5b4fc; }
 .auth-form {
   padding: 2rem;
   display: flex;
@@ -50,7 +56,7 @@
 }
 .auth-form input {
   min-height: 2.9rem;
-  border: 1px solid #cbd2c8;
+  border: 1px solid var(--line-strong);
   border-radius: 0.6rem;
   padding: 0.7rem;
   background: white;

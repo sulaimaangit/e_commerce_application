@@ -342,6 +342,23 @@ Work through this list before the store takes real orders. Nothing here is optio
 - [ ] Add real products with images, specifications and stock, and remove test data.
 - [ ] Sign in with Google stays off until `GOOGLE_CLIENT_ID` is set for the production origin.
 
+## Starter product catalogue
+
+`scripts/seed/rigforge-products.json` holds a starter catalogue: 118 real products across every category and
+brand, with key specs and approximate Indian prices (INR, from 2026 retail listings, rounded). It has no images
+(add your own photos in the admin) and every product gets placeholder stock of 20. Check the prices before you sell:
+they are a starting point, not live quotes.
+
+Load it into a running stack through the admin API (validation and inventory records apply as usual). Categories,
+subcategories and brands must already exist; products whose exact name is already in the shop are skipped, so it
+is safe to run again:
+
+```bash
+node scripts/seed/load-products.mjs --env backend/.env --dry-run   # show what would be created
+node scripts/seed/load-products.mjs --env backend/.env             # create them
+# another server: ADMIN_EMAIL=... ADMIN_PASSWORD=... node scripts/seed/load-products.mjs --site https://your-domain
+```
+
 ## PostgreSQL backups and restore
 
 Install PostgreSQL client tools on the host. The scripts use `TARGET_DB_HOST`, `DB_PORT`, `DB_SSL_MODE`, and the corresponding service username/password values from the environment or ignored `backend/.env`. They back up only the exact databases `auth`, `catalog`, and `order`:

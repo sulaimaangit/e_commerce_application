@@ -126,10 +126,10 @@ const ACTION_LABEL: Record<string, string> = {
     form .button { justify-self: start; margin-top: 0.6rem; }
     .alert { color: var(--danger); font-size: 0.88rem; } .hint { color: var(--muted); font-size: 0.85rem; }
     address { font-style: normal; line-height: 1.5; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
-    .tag { font-size: 0.7rem; font-weight: 800; color: var(--brand); background: #e4efe8; border-radius: 999px; padding: 0.1rem 0.5rem; margin-left: 0.4rem; }
+    .tag { font-size: 0.7rem; font-weight: 800; color: var(--brand); background: var(--brand-tint); border-radius: 999px; padding: 0.1rem 0.5rem; margin-left: 0.4rem; }
     .audit { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.8rem; }
     .audit li { display: grid; gap: 0.1rem; } .audit span, .audit small { color: var(--muted); font-size: 0.82rem; }
-    .skeleton { height: 18rem; border-radius: var(--radius); background: linear-gradient(100deg, #e9ece6 20%, #f4f5f2 40%, #e9ece6 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+    .skeleton { height: 18rem; border-radius: var(--radius); background: linear-gradient(100deg, #e8ebf3 20%, #f3f5fa 40%, #e8ebf3 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
     @media (min-width: 800px) { .grid { grid-template-columns: 1.1fr 1fr; } }
     @keyframes shimmer { to { background-position-x: -200%; } }
   `,
@@ -198,7 +198,7 @@ export class AdminUserDetailPageComponent implements OnInit {
     this.users.adminUpdate(this.userId, { name: name.trim(), phone: phone.trim() || null, version: current.profile.version }).subscribe({
       next: (detail) => {
         this.busy.set(false);
-        this.toast.show('User updated');
+        this.toast.show('User updated.');
         this.show(detail);
       },
       error: (e) => {
@@ -232,7 +232,7 @@ export class AdminUserDetailPageComponent implements OnInit {
     (deactivate ? this.users.deactivateUser(this.userId) : this.users.activate(this.userId)).subscribe({
       next: () => {
         this.busy.set(false);
-        this.toast.show(deactivate ? 'Account deactivated' : 'Account reactivated');
+        this.toast.show(deactivate ? 'Account deactivated.' : 'Account reactivated.');
         this.load();
       },
       error: (e) => {
