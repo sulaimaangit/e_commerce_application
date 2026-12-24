@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { apiErrorMessage, applyApiFieldErrors, clearApiFieldErrors, serverFieldError } from '../../../core/forms/api-field-errors';
+import { PASSWORD_POLICY, passwordValidators } from '../../../core/forms/password.validator';
 import { ToastService } from '../../../core/services/toast.service';
 import { UserProfile } from '../user.models';
 import { UserService } from '../user.service';
 import { ACCOUNT_FORM_STYLES } from './account-styles';
 
-const POLICY = 'Use 8 to 72 characters with at least one letter and one number.';
 
 /** Change the password; for a Google-only account this is "set a password" and needs no current one. */
 @Component({
@@ -52,7 +52,7 @@ export class AccountPasswordComponent {
   private readonly users = inject(UserService);
   private readonly toast = inject(ToastService);
 
-  readonly policy = POLICY;
+  readonly policy = PASSWORD_POLICY;
   readonly profile = input.required<UserProfile>();
   readonly changed = output<void>();
   readonly dirtyChange = output<boolean>();
@@ -61,7 +61,7 @@ export class AccountPasswordComponent {
 
   readonly form = this.fb.nonNullable.group({
     currentPassword: [''],
-    newPassword: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(72), Validators.pattern(/^(?=.*[A-Za-z])(?=.*\d).+$/)]],
+    newPassword: ['', passwordValidators()],
     confirm: [''],
   });
 

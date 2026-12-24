@@ -65,15 +65,15 @@ public class PasswordResetService {
 
     /**
      * Sets a new password with a reset link. The password is checked first so a weak one doesn't use up the link.
-     * On success the link is consumed, every session of the user is revoked (a stolen session must not survive a
-     * reset), and a "password changed" notice goes to the address. Having used the link also proves control of the
+     * On success the link is consumed, every session of the user is revoked and every other emailed link is retired
+     * (a stolen session or a pending email change must not survive a reset), and a "password changed" notice goes to the address. Having used the link also proves control of the
      * inbox, so the address becomes verified.
      */
     @Transactional
     public void reset(String rawToken, String newPassword) {
-        if (!PasswordPolicy.acceptable(newPassword)) {
-            throw ApiException.invalid(PasswordPolicy.MESSAGE, "newPassword", PasswordPolicy.MESSAGE);
-        }
+        PasswordPolicy.problem(newPassword).ifPresent(problem -> {
+            throw ApiException.invalid(problem, "newPassword", problem);
+        });
         EmailToken token = tokens.redeem(rawToken, EmailTokenPurpose.RESET_PASSWORD)
                 .orElseThrow(ApiException::invalidLink);
         UserAuth user = users.findById(token.getUserId()).orElseThrow(ApiException::invalidLink);
@@ -84,7 +84,9 @@ public class PasswordResetService {
         users.saveAndFlush(user);
         sessions.revokeAllActiveForUser(user.getId(), RefreshTokenStatus.ACTIVE, RefreshTokenStatus.REVOKED,
                 Instant.now());
-        tokens.invalidateOutstanding(user.getId(), EmailTokenPurpose.RESET_PASSWORD);
+        // Every kind, not just reset links: an intruder may have asked to move the account to their own address, and
+        // that link would still take it over after the owner has chosen a new password.
+        tokens.invalidateAll(user.getId());
         audit.record(user.getId(), user.getId(), user.getEmail(), "PASSWORD_RESET", null);
         mailer.sendPasswordChanged(user);
     }

@@ -67,8 +67,7 @@ public class SecurityConfig {
 
     @Bean
     JwtDecoder jwtDecoder(@Value("${app.jwt.secret}") String encodedSecret) {
-        SecretKey key = io.jsonwebtoken.security.Keys.hmacShaKeyFor(
-                io.jsonwebtoken.io.Decoders.BASE64.decode(encodedSecret));
+        SecretKey key = com.example.common.security.JwtSigningKey.from(encodedSecret);
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key)
                 .macAlgorithm(MacAlgorithm.HS384)
                 .build();

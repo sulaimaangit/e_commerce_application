@@ -53,6 +53,8 @@ spring:
 app:
   idempotency:
     required: ${IDEMPOTENCY_REQUIRED:false}
+  orders:
+    max-open-unpaid: ${ORDERS_MAX_OPEN_UNPAID:10}   # per customer; each one reserves stock
   catalog:
     base-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
   payment:
@@ -62,7 +64,7 @@ app:
     stripe-webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
     webhook-tolerance-seconds: ${WEBHOOK_TOLERANCE_SECONDS:300}
   jwt:
-    secret: ${JWT_SECRET:VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
+    secret: ${JWT_SECRET}      # no default on purpose: whoever knows this key can sign an admin token
 management:
   endpoints.web.exposure.include: health,info
   endpoint:

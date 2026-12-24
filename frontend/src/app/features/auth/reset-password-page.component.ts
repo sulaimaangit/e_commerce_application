@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { apiErrorMessage, applyApiFieldErrors, clearApiFieldErrors, serverFieldError } from '../../core/forms/api-field-errors';
+import { PASSWORD_POLICY, passwordValidators } from '../../core/forms/password.validator';
 import { AuthState } from '../../core/services/auth-state.service';
 import { AUTH_CARD_STYLES } from './auth-card-styles';
 import { AuthService } from './auth.service';
 
-const POLICY = 'Use 8 to 72 characters with at least one letter and one number.';
 
 /** Where the link in the reset email lands: choose a new password. */
 @Component({
@@ -60,14 +60,14 @@ export class ResetPasswordPageComponent implements OnInit {
   private readonly service = inject(AuthService);
   private readonly auth = inject(AuthState);
 
-  readonly policy = POLICY;
+  readonly policy = PASSWORD_POLICY;
   readonly token = signal('');
   readonly pending = signal(false);
   readonly done = signal(false);
   readonly error = signal('');
   readonly linkProblem = signal('');
   readonly form = this.fb.nonNullable.group({
-    newPassword: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(72), Validators.pattern(/^(?=.*[A-Za-z])(?=.*\d).+$/)]],
+    newPassword: ['', passwordValidators()],
     confirm: [''],
   });
 
@@ -80,7 +80,7 @@ export class ResetPasswordPageComponent implements OnInit {
     return control.invalid && (control.touched || control.dirty);
   }
   newError(): string {
-    return serverFieldError(this.form.controls.newPassword, POLICY);
+    return serverFieldError(this.form.controls.newPassword, PASSWORD_POLICY);
   }
   mismatch(): boolean {
     const { newPassword, confirm } = this.form.controls;

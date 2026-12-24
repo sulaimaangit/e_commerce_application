@@ -19,10 +19,11 @@ class AuthControllerTest {
     void legacyModeReturnsRefreshTokenInBodyWithoutCookie() {
         AuthService authService = mock(AuthService.class);
         AuthResponse tokens = new AuthResponse(1L, "Test User", "user@example.com", "access", "refresh");
-        when(authService.login(any(LoginRequest.class))).thenReturn(tokens);
+        when(authService.login(any(LoginRequest.class), any())).thenReturn(tokens);
 
         var response = new AuthController(authService, false, false, 604_800_000, null, "", null, null, null)
-                .login(new LoginRequest("user@example.com", "password"));
+                .login(new LoginRequest("user@example.com", "password"),
+                        new org.springframework.mock.web.MockHttpServletRequest());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isEqualTo(tokens);

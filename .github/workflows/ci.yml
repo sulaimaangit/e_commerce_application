@@ -38,6 +38,16 @@ jobs:
         run: npm ci
         working-directory: frontend
 
+      - name: Fail on known vulnerabilities in frontend packages
+        if: hashFiles('frontend/package-lock.json') != ''
+        run: npm audit --audit-level=high
+        working-directory: frontend
+
+      - name: Test frontend
+        if: hashFiles('frontend/package-lock.json') != ''
+        run: npx ng test --watch=false
+        working-directory: frontend
+
       - name: Build frontend with production budgets
         if: hashFiles('frontend/package-lock.json') != ''
         run: npm run build

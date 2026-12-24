@@ -33,6 +33,7 @@ import org.hibernate.Hibernate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -58,6 +59,9 @@ public class OrderServiceImpl implements OrderService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final IdempotencyCoordinator idempotencyCoordinator;
     private final ObjectMapper objectMapper;
+    /** How many unpaid orders one customer may have open. Each reserves stock that nobody else can then buy. */
+    @Value("${app.orders.max-open-unpaid:10}")
+    private int maxOpenUnpaid = 10;
 
     @Override
     public CustomerOrder create(String ownerEmail, OrderCreateRequest request) {
@@ -66,6 +70,10 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public CustomerOrder create(String ownerEmail, String customerName, OrderCreateRequest request) {
+        if (orderRepository.countOpenUnpaid(ownerEmail) >= maxOpenUnpaid) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have " + maxOpenUnpaid
+                    + " unpaid orders. Pay for one or cancel it before placing another.");
+        }
         PreparedOrder prepared = prepare(request);
         CustomerOrder order = new CustomerOrder();
         order.setOwnerEmail(ownerEmail);
@@ -396,6 +404,11 @@ public class OrderServiceImpl implements OrderService {
             } catch (ArithmeticException exception) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Requested quantity is too large");
             }
+        }
+        // each line is limited to 100 already; this stops the same product being repeated to get past that
+        if (quantities.values().stream().anyMatch(quantity -> quantity > OrderCreateRequest.MAX_QUANTITY)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "You can order at most " + OrderCreateRequest.MAX_QUANTITY + " of one product");
         }
         List<PreparedItem> items = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;

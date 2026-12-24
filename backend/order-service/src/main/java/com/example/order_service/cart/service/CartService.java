@@ -21,6 +21,9 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 @Transactional
 public class CartService {
+    static final int MAX_QUANTITY = 100;
+    /** As many as one order may have. Showing a cart costs a catalog lookup per line. */
+    static final int MAX_LINES = 50;
     private final CartItemRepository cartItemRepository;
     private final ProductCatalogClient productCatalogClient;
 
@@ -29,18 +32,23 @@ public class CartService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "quantity must be between 1 and 100");
         }
         ProductDetails product = product(productId);
-        CartItem item = cartItemRepository.findAllByOwnerEmailOrderByIdAsc(ownerEmail).stream()
+        List<CartItem> cart = cartItemRepository.findAllByOwnerEmailOrderByIdAsc(ownerEmail);
+        CartItem item = cart.stream()
                 .filter(existing -> existing.getProductId().equals(productId)).findFirst().orElseGet(() -> {
+                    if (cart.size() >= MAX_LINES) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "Your cart can hold at most " + MAX_LINES + " different products");
+                    }
                     CartItem created = new CartItem();
                     created.setOwnerEmail(ownerEmail);
                     created.setProductId(productId);
                     return created;
                 });
-        try {
-            item.setQuantity(Math.addExact(item.getQuantity(), quantity));
-        } catch (ArithmeticException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cart quantity is too large");
+        if (item.getQuantity() + quantity > MAX_QUANTITY) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "You can have at most " + MAX_QUANTITY + " of one product in your cart");
         }
+        item.setQuantity(item.getQuantity() + quantity);
         cartItemRepository.save(item);
         return get(ownerEmail);
     }

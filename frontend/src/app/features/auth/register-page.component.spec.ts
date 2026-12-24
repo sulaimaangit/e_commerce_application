@@ -48,6 +48,21 @@ describe('RegisterPageComponent', () => {
     expect(el.textContent).toContain('254');
   });
 
+  it('applies the password rules and refuses markup in the name before calling the server', () => {
+    const { fixture, c, http, el } = setup();
+    for (const password of ['Short1', 'alllettersonly', '123456789012', `a1${'x'.repeat(71)}`]) {
+      c.form.setValue({ name: 'Asha', email: 'asha@example.com', password });
+      c.submit();
+    }
+    fixture.detectChanges();
+    expect(el.textContent).toContain('at least one letter and one number');
+    c.form.setValue({ name: '<b>Win</b>', email: 'asha@example.com', password: 'StrongPass123' });
+    c.submit();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('without < or >');
+    http.expectNone('/api/auth/register');
+  });
+
   it('shows the server\'s refusal of a disposable or already-registered address under the email field', () => {
     const { fixture, c, http, el } = setup();
     c.form.setValue({ name: 'Asha', email: 'someone@mailinator.com', password: 'StrongPass123' });

@@ -1,7 +1,6 @@
 package com.example.order_service.security;
 
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
+import com.example.common.security.JwtSigningKey;
 import com.example.order_service.exception.ApiErrorResponse;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,6 +37,9 @@ public class OrderSecurityConfig {
     SecurityFilterChain orderSecurityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
             JwtAuthenticationConverter converter, ObjectMapper objectMapper) throws Exception {
         return http.csrf(AbstractHttpConfigurer::disable)
+                // bearer tokens only: never create (or accept) a server-side session
+                .sessionManagement(session -> session.sessionCreationPolicy(
+                        org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**",
@@ -63,7 +65,7 @@ public class OrderSecurityConfig {
 
     @Bean
     JwtDecoder orderJwtDecoder(@Value("${app.jwt.secret}") String encodedSecret) {
-        SecretKey key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(encodedSecret));
+        SecretKey key = JwtSigningKey.from(encodedSecret);
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS384).build();
         OAuth2TokenValidator<Jwt> accessValidator = jwt -> "access".equals(jwt.getClaimAsString("tokenType"))
                 ? OAuth2TokenValidatorResult.success()

@@ -17,7 +17,7 @@
         [attr.aria-invalid]="showError('name')"
     /></label>
     @if (showError('name')) {
-      <small class="error-text">{{ fieldError('name', 'Please enter your name.') }}</small>
+      <small class="error-text">{{ fieldError('name', nameHint()) }}</small>
     }
     <label
       >Email address<input
@@ -42,7 +42,7 @@
       ></label
     >
     @if (showError('password')) {
-      <small class="error-text">{{ fieldError('password', 'Use at least 8 characters.') }}</small>
+      <small class="error-text">{{ fieldError('password', passwordPolicy) }}</small>
     }
     <button class="button submit" type="submit" [disabled]="form.invalid || pending()">
       {{ pending() ? 'Creating account…' : 'Create account' }}

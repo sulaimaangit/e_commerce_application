@@ -1,0 +1,8 @@
+// Plain Java, no framework: the one place that decides whether a token-signing key is safe to use.
+tasks.named('bootJar') { enabled = false }
+tasks.named('jar') { enabled = true }
+
+dependencies {
+    testImplementation libs.spring.boot.test
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}

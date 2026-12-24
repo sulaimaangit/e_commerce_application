@@ -1,5 +1,6 @@
 dependencies {
     implementation project(':common-logging')
+    implementation project(':common-security')
     implementation project(':event-contracts')
     implementation libs.spring.boot.kafka
     implementation libs.spring.boot.data.jpa
@@ -9,8 +10,6 @@ dependencies {
     implementation libs.spring.boot.actuator
     implementation libs.spring.boot.flyway
     developmentOnly libs.springdoc.webmvc
-    implementation libs.jjwt.api
-    runtimeOnly libs.jjwt.impl
     runtimeOnly libs.postgresql
     runtimeOnly libs.flyway.postgresql
     developmentOnly libs.h2

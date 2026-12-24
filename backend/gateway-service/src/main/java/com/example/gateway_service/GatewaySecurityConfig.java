@@ -1,7 +1,6 @@
 package com.example.gateway_service;
 
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
+import com.example.common.security.JwtSigningKey;
 
 import javax.crypto.SecretKey;
 
@@ -76,7 +75,7 @@ public class GatewaySecurityConfig {
 
     @Bean
     ReactiveJwtDecoder reactiveJwtDecoder(@Value("${app.jwt.secret}") String encodedSecret) {
-        SecretKey key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(encodedSecret));
+        SecretKey key = JwtSigningKey.from(encodedSecret);
         NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder.withSecretKey(key)
                 .macAlgorithm(MacAlgorithm.HS384)
                 .build();

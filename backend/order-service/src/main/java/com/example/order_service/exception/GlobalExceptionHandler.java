@@ -8,6 +8,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -78,6 +79,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ApiErrorResponse> conflict(HttpServletRequest request) {
         return response(HttpStatus.CONFLICT, "CONFLICT", "Request conflicts with existing data", request, List.of());
+    }
+
+    /** Someone or something else (usually the payment) changed the order between reading and saving it. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ResponseEntity<ApiErrorResponse> changedMeanwhile(HttpServletRequest request) {
+        return response(HttpStatus.CONFLICT, "CONFLICT",
+                "This was changed a moment ago. Reload it and try again.", request, List.of());
     }
 
     @ExceptionHandler(IdempotencyKeyReusedException.class)

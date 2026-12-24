@@ -14,11 +14,13 @@ final class Callers {
         return number.longValue();
     }
 
-    /** The caller's address: the first X-Forwarded-For hop (set by the proxy in front), else the socket address. */
+    /**
+     * The caller's address as the gateway worked it out (it always overwrites this header), else the socket address.
+     * X-Forwarded-For is not read here: part of it is whatever the client chose to send.
+     */
     static String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) return forwarded.split(",")[0].trim();
-        return request.getRemoteAddr();
+        String resolved = request.getHeader("X-Client-Ip");
+        return resolved == null || resolved.isBlank() ? request.getRemoteAddr() : resolved.trim();
     }
 
     /** The refresh-token family this access token belongs to, if it carries one (older tokens do not). */

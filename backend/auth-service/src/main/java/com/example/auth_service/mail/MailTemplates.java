@@ -1,6 +1,7 @@
 package com.example.auth_service.mail;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * The five e-mails, each as HTML (table layout and inline styles, which mail clients need) plus a plain-text twin.
@@ -10,6 +11,8 @@ public final class MailTemplates {
     private static final String BRAND = "#275b43";
     private static final String INK = "#20251f";
     private static final String MUTED = "#687168";
+    private static final Pattern FIRST_NAME = Pattern.compile("[\\p{L}\\p{M}\\p{Nd}.'\u2019-]{1,40}");
+    private static final Pattern LINK_LIKE = Pattern.compile("\\.[\\p{L}\\p{Nd}-]{2,}");
 
     private MailTemplates() { }
 
@@ -116,11 +119,14 @@ public final class MailTemplates {
         return new Rendered(subject, html.toString(), text.toString());
     }
 
+    /**
+     * The greeting. Anyone can register someone else's address under any "name", and this text then reaches that
+     * person's inbox from us, so only something that reads as a name is repeated: letters, with . ' and - between
+     * them, and nothing a mail client would turn into a link ("evil.com").
+     */
     private static String firstName(String name) {
-        String trimmed = name == null ? "" : name.trim();
-        if (trimmed.isEmpty()) return "there";
-        int space = trimmed.indexOf(' ');
-        return space > 0 ? trimmed.substring(0, space) : trimmed;
+        String first = name == null ? "" : name.trim().split("\\s", 2)[0];
+        return FIRST_NAME.matcher(first).matches() && !LINK_LIKE.matcher(first).find() ? first : "there";
     }
 
     static String escape(String value) {

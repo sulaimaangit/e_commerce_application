@@ -118,6 +118,12 @@ public class EmailTokenService {
         tokens.invalidateOutstanding(userId, purpose, clock.instant());
     }
 
+    /** Retires every outstanding link of every kind: whoever holds one must not be able to use it any more. */
+    @Transactional
+    public void invalidateAll(Long userId) {
+        for (EmailTokenPurpose purpose : EmailTokenPurpose.values()) invalidateOutstanding(userId, purpose);
+    }
+
     /** How many tokens of this kind were issued to the user within the window (for resend limits). */
     @Transactional(readOnly = true)
     public long issuedWithin(Long userId, EmailTokenPurpose purpose, Duration window) {

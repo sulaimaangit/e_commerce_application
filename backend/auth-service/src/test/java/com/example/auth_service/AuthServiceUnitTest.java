@@ -33,11 +33,15 @@ class AuthServiceUnitTest {
     @Mock JwtService jwtService;
     @org.mockito.Spy com.example.auth_service.support.EmailPolicy emailPolicy = new com.example.auth_service.support.EmailPolicy("");
     @Mock com.example.auth_service.service.EmailVerificationService verification;
+    @Mock com.example.auth_service.service.EmailOwnership emailOwnership;
+    @Mock com.example.auth_service.service.EmailTokenService emailTokens;
+    @Mock com.example.auth_service.repository.UserAddressRepo addresses;
+    @Mock com.example.auth_service.service.PasswordAttemptLimiter attempts;
     @InjectMocks AuthServiceImpl authService;
 
     @Test
     void registerNormalizesEmailAndReturnsAccessAndRefreshTokens() {
-        when(authRepo.existsByEmailIgnoreCase("user@example.com")).thenReturn(false);
+        when(emailOwnership.available("user@example.com", null)).thenReturn(true);
         when(passwordEncoder.encode("StrongPass123")).thenReturn("encoded-password");
         when(authRepo.save(any(UserAuth.class))).thenAnswer(invocation -> {
             UserAuth user = invocation.getArgument(0);

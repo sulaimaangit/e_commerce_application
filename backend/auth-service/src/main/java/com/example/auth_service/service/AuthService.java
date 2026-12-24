@@ -15,7 +15,8 @@ public interface AuthService {
         return register(request, null);
     }
 
-    AuthResponse login(LoginRequest request);
+    /** {@code clientIp} separates one client's failed attempts from another's (see PasswordAttemptLimiter). */
+    AuthResponse login(LoginRequest request, String clientIp);
 
     AuthResponse refresh(String refreshToken);
 

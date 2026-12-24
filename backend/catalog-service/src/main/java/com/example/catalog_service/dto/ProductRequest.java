@@ -18,7 +18,8 @@ public record ProductRequest(
         @NotNull Long brandId,
         @NotNull Long categoryId,
         Long subcategoryId,
-        @Size(max = 1000) String imageUrl,
+        @Size(max = 1000) @Pattern(regexp = "\\s*(https?://\\S+\\s*)?", message = "Enter a full http(s) image address")
+        String imageUrl,
         /** Extra gallery images; null leaves the current ones, an empty list removes them. */
         @Size(max = 8, message = "Add at most 8 extra images")
         List<@NotBlank @Size(max = 1000) @Pattern(regexp = "\\s*https?://\\S+\\s*", message = "Enter a full http(s) image address")

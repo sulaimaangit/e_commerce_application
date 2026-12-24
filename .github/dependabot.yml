@@ -1,0 +1,23 @@
+# Weekly pull requests for outdated libraries and images. Security fixes arrive as soon as they are published once
+# "Dependabot security updates" is enabled in the repository settings.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /backend
+    schedule: { interval: weekly }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: docker
+    directories: [/backend/auth-service, /backend/catalog-service, /backend/gateway-service, /backend/order-service, /frontend]
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose
+    directory: /backend
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

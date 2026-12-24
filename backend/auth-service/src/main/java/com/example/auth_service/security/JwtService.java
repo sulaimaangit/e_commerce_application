@@ -1,12 +1,11 @@
 package com.example.auth_service.security;
 
 import com.example.auth_service.entity.UserAuth;
+import com.example.common.security.JwtSigningKey;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -27,7 +26,7 @@ public class JwtService {
             @Value("${app.jwt.expiration-ms}") long accessExpirationMillis,
             @Value("${app.jwt.refresh-expiration-ms}") long refreshExpirationMillis
     ) {
-        this.signingKey = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
+        this.signingKey = JwtSigningKey.from(secret);
         this.accessExpirationMillis = accessExpirationMillis;
         this.refreshExpirationMillis = refreshExpirationMillis;
     }
@@ -78,7 +77,8 @@ public class JwtService {
         if (sessionId != null) {
             token.claim("sid", sessionId.toString());
         }
-        return token.signWith(signingKey).compact();
+        // named explicitly: otherwise a longer key would silently switch to HS512, which no service accepts
+        return token.signWith(signingKey, Jwts.SIG.HS384).compact();
     }
 
     public RefreshTokenClaims extractRefreshClaims(String token) {

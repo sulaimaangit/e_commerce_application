@@ -12,6 +12,7 @@ import {
   serverFieldError,
 } from '../../core/forms/api-field-errors';
 import { emailErrorMessage, emailValidator, normaliseEmail } from '../../core/forms/email.validator';
+import { PASSWORD_POLICY, passwordValidators } from '../../core/forms/password.validator';
 import { ToastService } from '../../core/services/toast.service';
 
 @Component({
@@ -26,13 +27,14 @@ export class RegisterPageComponent {
   private readonly service = inject(AuthService);
   private readonly flow = inject(SignInFlow);
   private readonly toast = inject(ToastService);
+  readonly passwordPolicy = PASSWORD_POLICY;
   readonly pending = signal(false);
   readonly error = signal('');
   readonly showPassword = signal(false);
   readonly form = this.fb.nonNullable.group({
-    name: ['', Validators.required],
+    name: ['', [Validators.required, Validators.maxLength(100), Validators.pattern(/^[^<>]*$/)]],
     email: ['', [Validators.required, emailValidator()]],
-    password: ['', [Validators.required, Validators.minLength(8)]],
+    password: ['', passwordValidators()],
   });
   showError(name: 'name' | 'email' | 'password'): boolean {
     const c = this.form.controls[name];
@@ -41,6 +43,11 @@ export class RegisterPageComponent {
   fieldError(name: 'name' | 'email' | 'password', fallback: string): string {
     if (name === 'email') return emailErrorMessage(this.form.controls.email);
     return serverFieldError(this.form.controls[name], fallback);
+  }
+  nameHint(): string {
+    return this.form.controls.name.hasError('required')
+      ? 'Please enter your name.'
+      : 'Use at most 100 characters, without < or >.';
   }
   submit(): void {
     this.form.markAllAsTouched();
