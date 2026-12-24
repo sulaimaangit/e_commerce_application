@@ -223,13 +223,13 @@ class OrderServiceIntegrationTest {
     }
 
     @Test
-    void aVerifiedEmailCanOrderAndSoCanATokenIssuedBeforeVerificationExisted() throws Exception {
+    void onlyATokenThatSaysTheEmailIsVerifiedCanOrder() throws Exception {
         stubBook();
         mockMvc.perform(post("/api/orders").with(tokenWith(true)).contentType(MediaType.APPLICATION_JSON).content(ONE_ITEM))
                 .andExpect(status().isCreated());
-        // no claim at all: issued before this feature, when every existing account was marked verified
+        // no claim at all: auth-service always writes it, so its absence is not a yes
         mockMvc.perform(post("/api/orders").with(tokenWith(null)).contentType(MediaType.APPLICATION_JSON).content(ONE_ITEM))
-                .andExpect(status().isCreated());
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
     }
 
     @Test

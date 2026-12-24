@@ -1,7 +1,6 @@
 package com.example.catalog_service.security;
 
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
+import com.example.common.security.JwtSigningKey;
 import com.example.catalog_service.exception.ApiErrorResponse;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -80,7 +79,7 @@ public class CatalogSecurityConfig {
 
     @Bean
     JwtDecoder catalogJwtDecoder(@Value("${app.jwt.secret}") String encodedSecret) {
-        SecretKey key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(encodedSecret));
+        SecretKey key = JwtSigningKey.from(encodedSecret);
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS384).build();
         OAuth2TokenValidator<Jwt> accessValidator = jwt -> "access".equals(jwt.getClaimAsString("tokenType"))
                 ? OAuth2TokenValidatorResult.success()

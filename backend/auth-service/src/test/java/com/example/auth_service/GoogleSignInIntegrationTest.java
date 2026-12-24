@@ -136,6 +136,8 @@ class GoogleSignInIntegrationTest {
                 .andExpect(status().isCreated());
         long count = users.count();
         UserAuth before = users.findByEmail(email).orElseThrow();
+        before.markEmailVerified(); // the owner of the inbox made this account; an unverified one is handed over instead
+        users.save(before);
 
         google(GoogleTestTokens.token().email(email).subject("link-" + email).name("Different Display Name").build())
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(before.getId()));

@@ -402,4 +402,46 @@ class CatalogApiIntegrationTest {
         send(get("/api/categories/" + category + "/subcategories"), null, null)
                 .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains("Two", "One")));
     }
+
+    @Test
+    void sqlInSearchAndSortParametersIsOnlyEverData() throws Exception {
+        createProduct("Injection target " + UNIQUE.incrementAndGet(), "10", 1, idOfBrand("Logitech"), idOfCategory("Mouse"), null);
+        int before = body(send(get("/api/products"), null, null)).get("totalElements").asInt();
+        for (String attack : new String[] {"' OR '1'='1", "%' OR 1=1 --", "'; DROP TABLE products; --",
+                "' UNION SELECT null, null --", "\\' OR 1=1 --"}) {
+            send(get("/api/products").param("q", attack), null, null).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content", hasSize(0)));
+            send(get("/api/products/facets").param("q", attack), null, null).andExpect(status().isOk());
+            send(get("/api/admin/inventory").param("q", attack), admin(), null).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content", hasSize(0)));
+            send(get("/api/products").param("sort", attack), null, null).andExpect(status().isBadRequest());
+            send(get("/api/admin/inventory").param("sort", attack), admin(), null).andExpect(status().isBadRequest());
+            send(get("/api/products").param("categoryId", attack), null, null).andExpect(status().isBadRequest());
+        }
+        // a wildcard is searched for literally instead of matching everything
+        send(get("/api/products").param("q", "%"), null, null).andExpect(jsonPath("$.content", hasSize(0)));
+        assertThat(body(send(get("/api/products"), null, null)).get("totalElements").asInt()).isEqualTo(before);
+    }
+
+    @Test
+    void onlyWebAddressesAreAcceptedAsTheMainImage() throws Exception {
+        String request = """
+                {"name":"Image check","price":10,"stockQuantity":1,"brandId":%d,"categoryId":%d,"imageUrl":"%s"}""";
+        for (String image : new String[] {"javascript:alert(1)", "data:text/html;base64,PHNjcmlwdD4=", "//evil.example/x.png"}) {
+            send(post("/api/products"), admin(), request.formatted(idOfBrand("Logitech"), idOfCategory("Mouse"), image))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors[0].field").value("imageUrl"));
+        }
+        for (String image : new String[] {"", "https://img.example/a.png"}) {
+            send(post("/api/products"), admin(), request.formatted(idOfBrand("Logitech"), idOfCategory("Mouse"), image))
+                    .andExpect(status().isCreated());
+        }
+    }
+
+    @Test
+    void anEndlessSearchTextIsCutShortInsteadOfBeingRun() throws Exception {
+        send(get("/api/products").param("q", "x".repeat(5000)), null, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)));
+        assertThat(new com.example.catalog_service.dto.ProductFilter(null, null, null, null, null, null, "x".repeat(5000)).query())
+                .hasSize(100);
+    }
 }

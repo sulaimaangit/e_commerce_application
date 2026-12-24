@@ -6,7 +6,7 @@ Java 21 / Spring Boot 4.0.7 Gradle multi-project e-commerce backend and Angular 
 
 | Path | Contents |
 | --- | --- |
-| `backend/` | Gradle multi-project: the services, shared libraries (`common-logging`, `event-contracts`), `docker-compose.yml`, `.env.example` and the Postman collection in `backend/postman/` |
+| `backend/` | Gradle multi-project: the services, shared libraries (`common-logging`, `common-security`, `event-contracts`), `docker-compose.yml`, `.env.example` and the Postman collection in `backend/postman/` |
 | `frontend/` | Angular storefront and admin app, its Dockerfile and Nginx config |
 | `scripts/` | PostgreSQL backup, restore and migration helpers (`scripts/db/`) |
 | `docs/` | `database.md` — database setup, migration, backups and AWS RDS |
@@ -69,7 +69,7 @@ Do not use `docker compose down -v`: the optional `postgres-data` volume may con
 
 ## Development configuration
 
-Compose configuration is read from the ignored `backend/.env`. Copy `backend/.env.example` to that path, replace every placeholder, then set the shared database-role password from that file in pgAdmin or interactively with `psql`'s `\password` command. The bootstrap SQL contains no passwords. For AWS, use `backend/.env.aws.example` as a variable template and inject actual credentials from Secrets Manager or SSM rather than saving them in a file. The database variables are documented in [docs/database.md](docs/database.md). Keep a base64-encoded JWT signing key of at least 48 bytes and a strong bootstrap-admin password:
+Compose configuration is read from the ignored `backend/.env`. Copy `backend/.env.example` to that path, replace every placeholder, then set the shared database-role password from that file in pgAdmin or interactively with `psql`'s `\password` command. The bootstrap SQL contains no passwords. For AWS, use `backend/.env.aws.example` as a variable template and inject actual credentials from Secrets Manager or SSM rather than saving them in a file. The database variables are documented in [docs/database.md](docs/database.md). Generate your own JWT signing key with `openssl rand -base64 48`: whoever knows it can sign in as an administrator, so the services refuse to start without one, with one shorter than 48 bytes, or with one that was ever published in this repository. The bootstrap-admin password needs at least 8 characters with a letter and a number (12 with the `prod` profile):
 
 ```dotenv
 DB_HOST=host.docker.internal
@@ -80,7 +80,7 @@ APP_DB_PASSWORD=<strong-shared-database-password>
 AUTH_DB_NAME=auth
 CATALOG_DB_NAME=catalog
 ORDER_DB_NAME=order
-JWT_SECRET=<base64-encoded-secret-of-at-least-48-bytes>
+JWT_SECRET=<output of: openssl rand -base64 48>
 JWT_EXPIRATION_MS=900000
 JWT_REFRESH_EXPIRATION_MS=604800000
 AUTH_REFRESH_COOKIE_ENABLED=true
@@ -161,7 +161,7 @@ Things to know:
 
 - The password, refresh tokens and the Google subject are never returned by any endpoint.
 - Access tokens carry a session id so "sign out my other devices" can keep the current one. A deactivated user's access token stays valid on the other services for up to 15 minutes (its lifetime); auth-service itself refuses it at once.
-- Orders, carts and payments are keyed by email, so after an **email change** earlier orders stay linked to the old address. The change itself needs the confirmation link sent to the new address, and ends every session (the access tokens carry the old email).
+- Orders, carts and payments are keyed by email, so after an **email change** earlier orders stay linked to the old address. That address stays reserved for the account that had it (table `released_email`): nobody else can register it and see those orders. The change itself needs the confirmation link sent to the new address, and ends every session (the access tokens carry the old email).
 - The bootstrap administrator (`ADMIN_EMAIL`) cannot change its email or deactivate itself, because the next restart would create it again.
 - Checkout lists the saved addresses with the default preselected, and can save a newly typed one. The order keeps its own copy (a snapshot) of the address, and order-service never calls auth-service.
 
@@ -220,7 +220,7 @@ Order creation (`POST /api/orders`) and payment-intent creation (`POST /api/paym
 
 The user and category list endpoints accept optional `page` (default `0`) and `size` (default `100`, maximum `100`) query parameters. Responses remain JSON arrays; request later pages by incrementing `page`. The admin sales report at `GET /api/sales` returns completed-order count and gross revenue in INR, plus a separate count of cancelled orders. Only `CONFIRMED`, `PACKED`, `SHIPPED`, and `DELIVERED` orders contribute to revenue.
 
-The gateway applies an in-memory sliding-window limit per client address (`app.rate-limit.*`): 15 requests a minute to the sensitive endpoints (sign-in: login, register, Google and redeeming emailed links; account secrets: password change, email change and account deactivation), **5 a minute to the endpoints that send mail** (forgot password, resend verification) and 120 a minute to refresh and logout. Over the limit the gateway answers `429` with `Retry-After` in the shared error format. The counters live in the gateway process, so they are per instance. The client address is the first `X-Forwarded-For` hop when present, so deployments must put the gateway behind a trusted proxy that sets it (or move rate limiting to that edge).
+The gateway applies an in-memory sliding-window limit per client address (`app.rate-limit.*`): 15 requests a minute to the sensitive endpoints (sign-in: login, register, Google and redeeming emailed links; account secrets: password change, email change and account deactivation), **5 a minute to the endpoints that send mail** (forgot password, resend verification) and 20 a minute to placing or editing orders, and 120 a minute to refresh and logout. Over the limit the gateway answers `429` with `Retry-After` in the shared error format. The counters live in the gateway process, so they are per instance. How the client address is determined, and what to set when another proxy is in front, is described under [Security](#security).
 
 1. Run **Auth → Register buyer**. It creates a new buyer email and stores the access token. Normal registration creates `ROLE_USER`.
 2. Set the Postman `adminEmail` and `adminPassword` variables to `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `backend/.env`, then run **Auth → Login admin** to store the admin token.
@@ -231,6 +231,27 @@ The gateway applies an in-memory sliding-window limit per client address (`app.r
 7. Admin can use **Orders → Update order status** for the supported progression `CONFIRMED → PACKED → SHIPPED → DELIVERED`. Order status changes trigger an asynchronous in-process development email log. Admin sales reports are available at `GET /api/sales`; cancelling an order restores its inventory reservation and refunds a succeeded payment.
 
 The Postman collection also contains requests for the account (profile, email, password, saved addresses, deactivation), admin user management, cart, product search, order cancellation, payment lookup, sales reporting, notification capabilities, and health. Notification requests are placeholders for an API that is not implemented. Run requests manually in the workflow order above rather than running every collection item as one sequence: order cancellation and the admin shipment progression are alternative paths, and shipment requires a confirmed payment. Postman stores the HttpOnly refresh cookie in its cookie jar; the refresh request updates the access token variable without exposing the refresh token in JSON.
+
+## Security
+
+| Threat | What stops it |
+| --- | --- |
+| SQL injection | Every query binds its values as parameters; sort orders are picked from a fixed list. Tests send injection strings to search, sort, id, sign-in and registration inputs |
+| Forged tokens | Tokens are signed with HS384 and nothing else is accepted. `common-security` refuses to start a service with a missing, short or published `JWT_SECRET`. To revoke every session at once, change the key and restart |
+| Password guessing | Two limits: 15 sign-in requests a minute per address at the gateway, and in auth-service 10 failed attempts per 15 minutes per address and account, 50 per account overall (`app.auth.password-attempts.*`). Sign-in takes equally long whether or not the account exists |
+| Faked client addresses | nginx replaces `X-Forwarded-For` with the connection's address; the gateway reads only the entry its own proxy wrote and passes it on as `X-Client-Ip`, which it never accepts from outside. IPv6 clients are counted per /64 network |
+| Account takeover | A password reset or change ends other sessions and cancels a pending email change. An address someone gave up cannot be registered by others. When Google proves who owns an address, an unverified account under it loses its password, sessions and addresses |
+| Cross-site scripting | Angular escapes output, the Content-Security-Policy allows only our own scripts (and Stripe and Google), the refresh token is in an HttpOnly cookie, and image links must be http(s) |
+| Cross-site request forgery | The refresh cookie is SameSite=Strict and needs a custom header; everything else uses a bearer token |
+| Hoarding and flooding | 50 products per order and cart, 100 of each, 10 open unpaid orders per customer (`ORDERS_MAX_OPEN_UNPAID`), 20 order requests a minute, and 50 requests a second per address at nginx |
+| Simultaneous changes | Orders and payments carry a version, so an edit cannot slip in while its payment arrives; the loser gets `409` |
+| Vulnerable libraries | CI runs `npm audit`; Dependabot (`.github/dependabot.yml`) proposes updates weekly |
+
+Containers run without Linux capabilities (nginx keeps the four it needs) and cannot gain privileges. nginx logs request paths without their query, because links in emails carry single-use tokens.
+
+**Behind another proxy.** By default the storefront container believes nobody about the client's address. When a TLS proxy or load balancer is in front, set `TRUSTED_PROXIES` to its address or network (space separated) as the container sees it; for a proxy on the same machine that is the gateway address of the Docker network (`docker network inspect e-commerce_default`).
+
+**Known limits.** Registration says when an email is already registered. The limits are counted in memory, so they are per instance and reset on restart. The three databases share one login role.
 
 ## Useful URLs
 
@@ -257,12 +278,13 @@ Unit tests cover service logic. Kafka integration tests use embedded Kafka. Data
 
 Springdoc/Swagger and the H2 fallback database are available to local `bootRun` development runs but are development-only dependencies, so they are excluded from executable production jars and runtime images. H2 remains on test runtime classpaths.
 
-The Gradle build includes the four deployable Spring Boot services (gateway, auth, catalog, order) and the shared `event-contracts` and `common-logging` modules. Merged domains are built within `auth-service`, `catalog-service`, and `order-service` (cart and payments live in order-service); the retired service modules, including the former payment-service and Eureka registry, are not included.
+The Gradle build includes the four deployable Spring Boot services (gateway, auth, catalog, order) and the shared `event-contracts`, `common-logging` and `common-security` modules. Merged domains are built within `auth-service`, `catalog-service`, and `order-service` (cart and payments live in order-service); the retired service modules, including the former payment-service and Eureka registry, are not included.
 
 The catalog service is restored under `backend/catalog-service`. The order service includes the database-backed cart under `backend/order-service/cart`. The shared `common-logging` module supplies the optional Spring Boot Logback configuration used by all services.
 
 ```sh
 cd backend
+export JWT_SECRET="$(openssl rand -base64 48)"   # required, and the same value for every service you run
 ./gradlew :order-service:bootRun
 ```
 
@@ -314,7 +336,7 @@ Work through this list before the store takes real orders. Nothing here is optio
 **Profile and secrets**
 
 - [ ] Run every service with `SPRING_PROFILES_ACTIVE=prod` (add `,aws` on AWS for the smaller connection pools). The profile has no development fallbacks: a missing value stops startup.
-- [ ] Generate a new `JWT_SECRET` (`openssl rand -base64 48`), the same value for the gateway, auth and order services. Never reuse the development value.
+- [ ] Generate a new `JWT_SECRET` (`openssl rand -base64 48`), the same value for the gateway and all three services. Never reuse the development value.
 - [ ] Set strong, unique `APP_DB_PASSWORD` and `ADMIN_PASSWORD`. Keep secrets in a secret store (for example AWS Secrets Manager or SSM Parameter Store), never in the image or the repository. `backend/.env` stays git-ignored.
 - [ ] Set `APP_BASE_URL` to the public `https://` address (links in emails use it).
 
@@ -322,6 +344,7 @@ Work through this list before the store takes real orders. Nothing here is optio
 
 - [ ] Serve the site only over HTTPS (a load balancer or CDN in front of nginx). The HSTS header nginx sends only takes effect over HTTPS.
 - [ ] Keep `AUTH_REFRESH_COOKIE_SECURE=true` (the `prod` default) so the refresh cookie is never sent over plain HTTP.
+- [ ] If a TLS proxy or load balancer stands in front of the storefront container, set `TRUSTED_PROXIES` to its address as the container sees it. Without it every visitor appears to come from the proxy and they all share one rate limit. Never set it to a range that visitors can be in. See [Security](#security).
 - [ ] Set `CORS_ORIGINS` to the public site address only, for example `https://www.example.in`.
 - [ ] Publish only the storefront (nginx). Do not expose the gateway, services, Kafka, Postgres or Mailpit to the internet.
 

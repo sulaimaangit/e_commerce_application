@@ -76,14 +76,13 @@ public class OrderController {
 
     /**
      * Orders need a verified email address. The decision comes from the signed {@code emailVerified} claim of the
-     * access token, so it holds no matter which client calls the API. A token without the claim was issued before
-     * verification existed, when every existing account was marked verified, so it is let through; it expires within
-     * minutes and its replacement always carries the claim.
+     * access token, so it holds no matter which client calls the API. Anything but a clear yes is a no: every token
+     * auth-service issues carries the claim.
      */
     static void requireVerifiedEmail(Principal principal) {
         if (principal instanceof org.springframework.security.authentication.AbstractAuthenticationToken token
                 && token.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt
-                && Boolean.FALSE.equals(jwt.getClaim("emailVerified"))) {
+                && !Boolean.TRUE.equals(jwt.getClaim("emailVerified"))) {
             throw new com.example.order_service.exception.EmailNotVerifiedException();
         }
     }

@@ -79,8 +79,8 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
-        return authenticationResponse(authService.login(request), HttpStatus.OK);
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        return authenticationResponse(authService.login(request, Callers.clientIp(http)), HttpStatus.OK);
     }
 
     @PostMapping("/google")

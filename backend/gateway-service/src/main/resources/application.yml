@@ -56,7 +56,12 @@ spring:
                 allowCredentials: true
 app:
   jwt:
-    secret: ${JWT_SECRET:VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
+    secret: ${JWT_SECRET}      # no default on purpose: whoever knows this key can sign an admin token
+  rate-limit:                      # per client address and minute; see AuthRateLimitFilter
+    strict-max: ${RATE_LIMIT_SIGN_IN:15}
+    mail-max: ${RATE_LIMIT_MAIL:5}
+    order-max: ${RATE_LIMIT_ORDERS:20}
+    session-max: ${RATE_LIMIT_SESSION:120}
 management:
   endpoints.web.exposure.include: health,info
   endpoint:

@@ -3,7 +3,9 @@
 # instead of silently running with a development default.
 server:
   shutdown: graceful
-  forward-headers-strategy: framework      # behind a load balancer / nginx: trust X-Forwarded-* for scheme and host
+  # Not "framework": that takes the FIRST X-Forwarded-For entry, which the client chooses, as the address to rate-limit.
+  # ClientAddressFilter reads the entry our own proxy wrote instead.
+  forward-headers-strategy: none
   error:
     include-stacktrace: never
     include-exception: false

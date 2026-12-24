@@ -41,9 +41,22 @@ class MailTemplatesTest {
     @Test
     void userSuppliedTextIsEscapedInHtml() {
         var mail = MailTemplates.verifyEmail("<script>alert(1)</script> \"Bob\"", LINK);
-        assertThat(mail.html()).doesNotContain("<script>").contains("&lt;script&gt;alert(1)&lt;/script&gt;");
+        assertThat(mail.html()).doesNotContain("<script>").doesNotContain("alert(1)").contains("Hi there,");
         var changed = MailTemplates.emailChangeRequested("Asha", "x@y.com\"><img src=x>");
         assertThat(changed.html()).doesNotContain("<img src=x>");
+    }
+
+    @Test
+    void aNameThatIsReallyAMessageOrALinkIsNotRepeatedToTheRecipient() {
+        // anyone can register someone else's address, so the "name" must not become text we deliver for them
+        for (String name : new String[] {"evil.com", "https://evil.example/win", "www.evil.com Claim", "a@b.co", "You<b>won</b>"}) {
+            var mail = MailTemplates.verifyEmail(name, LINK);
+            assertThat(mail.text()).as(name).contains("Hi there,").doesNotContain("evil").doesNotContain("won");
+            assertThat(mail.html()).as(name).contains("Hi there,").doesNotContain("evil").doesNotContain("won");
+        }
+        for (String name : new String[] {"Asha", "J.R. Smith", "O'Neil", "Anne-Marie", "\u0906\u0936\u093e"}) {
+            assertThat(MailTemplates.verifyEmail(name, LINK).text()).as(name).contains("Hi " + name.split(" ")[0] + ",");
+        }
     }
 
     @Test

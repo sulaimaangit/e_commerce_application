@@ -1,5 +1,6 @@
 dependencies {
     implementation project(':common-logging')
+    implementation project(':common-security')
     implementation libs.spring.boot.data.jpa
     implementation libs.spring.boot.oauth2.resource.server
     implementation libs.spring.boot.validation
@@ -11,6 +12,7 @@ dependencies {
     // Apache and Netty clients to keep the 384 MB container small.
     implementation(libs.awssdk.sesv2) {
         exclude group: 'software.amazon.awssdk', module: 'apache-client'
+        exclude group: 'software.amazon.awssdk', module: 'apache5-client'
         exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
     }
     implementation libs.awssdk.url.connection.client

@@ -13,7 +13,14 @@ allprojects {
 subprojects {
     apply plugin: 'ecommerce.spring-service'
 
+    // read by Spring Boot's dependency management: security fixes ahead of the versions it ships
+    ext['kafka.version'] = libs.versions.kafka.get()
+
     dependencyManagement {
+        dependencies {
+            dependency "at.yawk.lz4:lz4-java:${libs.versions.lz4.get()}"
+            dependency "org.xerial.snappy:snappy-java:${libs.versions.snappy.get()}"
+        }
         imports {
             mavenBom "org.springframework.cloud:spring-cloud-dependencies:${libs.versions.springCloud.get()}"
         }

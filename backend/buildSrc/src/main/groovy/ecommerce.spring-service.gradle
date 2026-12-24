@@ -21,5 +21,10 @@ tasks.named('test') {
         def dir = testTmp.get().asFile
         project.delete(dir)
         dir.mkdirs()
+        // The services have no built-in signing key. A new random one per run (set here so it is not a task input
+        // and does not defeat up-to-date checks) means no usable key is ever written down in the repository.
+        def key = new byte[48]
+        new java.security.SecureRandom().nextBytes(key)
+        environment 'JWT_SECRET', key.encodeBase64().toString()
     }
 }

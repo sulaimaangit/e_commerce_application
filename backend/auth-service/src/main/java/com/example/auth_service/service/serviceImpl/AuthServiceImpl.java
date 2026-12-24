@@ -11,8 +11,13 @@ import com.example.auth_service.dto.UserResponse;
 import com.example.auth_service.entity.AuthProvider;
 import com.example.auth_service.security.GoogleIdTokenVerifier;
 import com.example.auth_service.exception.ApiException;
+import com.example.auth_service.repository.UserAddressRepo;
+import com.example.auth_service.service.EmailOwnership;
+import com.example.auth_service.service.EmailTokenService;
 import com.example.auth_service.service.EmailVerificationService;
+import com.example.auth_service.service.PasswordAttemptLimiter;
 import com.example.auth_service.support.EmailPolicy;
+import com.example.auth_service.support.PasswordPolicy;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import com.example.auth_service.entity.RefreshTokenSession;
@@ -44,7 +49,7 @@ public class AuthServiceImpl implements AuthService {
     static final String GOOGLE_ONLY_MESSAGE = "This account was created with Google. Use Continue with Google, "
             + "or set a password from your account settings.";
 
-private final AuthRepo authRepo;
+    private final AuthRepo authRepo;
     private final RefreshTokenSessionRepo refreshTokens;
     private final RefreshTokenRevocationService refreshTokenRevocationService;
     private final PasswordEncoder passwordEncoder;
@@ -52,12 +57,24 @@ private final AuthRepo authRepo;
     private final GoogleIdTokenVerifier googleVerifier;
     private final EmailPolicy emailPolicy;
     private final EmailVerificationService verification;
+    private final EmailOwnership emailOwnership;
+    private final EmailTokenService emailTokens;
+    private final UserAddressRepo addresses;
+    private final PasswordAttemptLimiter attempts;
+    /** Compared against when there is no account, so that answer takes as long as a wrong password. */
+    private final String decoyHash;
 
     @Autowired
     public AuthServiceImpl(AuthRepo authRepo, RefreshTokenSessionRepo refreshTokens,
             RefreshTokenRevocationService refreshTokenRevocationService,
             PasswordEncoder passwordEncoder, JwtService jwtService, GoogleIdTokenVerifier googleVerifier,
-            EmailPolicy emailPolicy, EmailVerificationService verification) {
+            EmailPolicy emailPolicy, EmailVerificationService verification, EmailOwnership emailOwnership,
+            EmailTokenService emailTokens, UserAddressRepo addresses, PasswordAttemptLimiter attempts) {
+        this.emailOwnership = emailOwnership;
+        this.emailTokens = emailTokens;
+        this.addresses = addresses;
+        this.attempts = attempts;
+        this.decoyHash = passwordEncoder.encode(UUID.randomUUID().toString());
         this.emailPolicy = emailPolicy;
         this.verification = verification;
         this.googleVerifier = googleVerifier;
@@ -73,7 +90,10 @@ private final AuthRepo authRepo;
     public AuthResponse register(RegisterRequest request, String requestedIp) {
         // trimmed, lower-cased, well-formed, at most 254 characters, not a disposable-mail domain
         String email = emailPolicy.requireAcceptable(request.email(), "email");
-        if (authRepo.existsByEmailIgnoreCase(email)) {
+        PasswordPolicy.problem(request.password()).ifPresent(problem -> {
+            throw ApiException.invalid(problem, "password", problem);
+        });
+        if (!emailOwnership.available(email, null)) {
             throw ApiException.conflict("Email is already registered", "email", "Email is already registered");
         }
 
@@ -91,10 +111,14 @@ private final AuthRepo authRepo;
 
     @Override
     @Transactional
-    public AuthResponse login(LoginRequest request) {
+    public AuthResponse login(LoginRequest request, String clientIp) {
         String email = normalizeEmail(request.email());
-        UserAuth user = authRepo.findByEmail(email)
-                .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
+        attempts.attempt(email, clientIp);
+        UserAuth user = authRepo.findByEmail(email).orElse(null);
+        if (user == null) {
+            passwordEncoder.matches(request.password(), decoyHash); // same work, so the timing gives nothing away
+            throw new BadCredentialsException("Invalid email or password");
+        }
         if (!user.hasPassword()) {
             // A Google-only account: there is no password to check, so say how to get in.
             if (!user.isActive()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, DEACTIVATED_MESSAGE);
@@ -103,6 +127,7 @@ private final AuthRepo authRepo;
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw new BadCredentialsException("Invalid email or password");
         }
+        attempts.succeeded(email, clientIp);
         if (!user.isActive()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, DEACTIVATED_MESSAGE);
         }
@@ -127,12 +152,16 @@ private final AuthRepo authRepo;
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "This email is already linked to a different Google account");
                 }
+                if (!user.isEmailVerified() && user.isActive()) handOver(user, identity);
                 // The Google email is verified and matches this account's email: link instead of duplicating.
                 user.setGoogleSubject(identity.subject());
                 // Google only returns verified addresses (the verifier rejects the rest), so this also proves the inbox
                 user.markEmailVerified();
                 if (user.getAvatarUrl() == null) user.setAvatarUrl(safeAvatar(identity.pictureUrl()));
             } else {
+                if (!emailOwnership.available(identity.email(), null)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already registered");
+                }
                 user = new UserAuth();
                 user.setName(displayName(identity));
                 user.setEmail(identity.email());
@@ -152,6 +181,24 @@ private final AuthRepo authRepo;
         user.setLastLoginAt(Instant.now());
         user = authRepo.save(user);
         return toAuthResponse(user, UUID.randomUUID());
+    }
+
+    /**
+     * Google just proved who owns this address, and the account under it was registered by someone who never did.
+     * That may have been a stranger waiting for the owner to turn up, so nothing they set up survives: not the
+     * password, the sessions or pending links, nor a delivery address that parcels would silently go to.
+     */
+    private void handOver(UserAuth user, GoogleIdTokenVerifier.GoogleIdentity identity) {
+        user.setPassword(null);
+        user.setAuthProvider(AuthProvider.GOOGLE);
+        user.setName(displayName(identity));
+        user.setPhone(null);
+        user.setAvatarUrl(null);
+        authRepo.saveAndFlush(user);
+        addresses.deleteAll(addresses.findByUserIdOrderByDefaultAddressDescCreatedAtDescIdDesc(user.getId()));
+        refreshTokens.revokeAllActiveForUser(user.getId(), RefreshTokenStatus.ACTIVE, RefreshTokenStatus.REVOKED,
+                Instant.now());
+        emailTokens.invalidateAll(user.getId());
     }
 
     private String displayName(GoogleIdTokenVerifier.GoogleIdentity identity) {

@@ -42,7 +42,7 @@ spring:
     baseline-version: 0
 app:
   jwt:
-    secret: ${JWT_SECRET:VGhpcy1pcy1hLWRldi1vbmx5LXVzZXItc2VydmljZS1qd3Qtc2VjcmV0LWtleS0zMi1ieXRlcyE=}
+    secret: ${JWT_SECRET}      # no default on purpose: whoever knows this key can sign an admin token
 management:
   endpoints.web.exposure.include: health,info
   endpoint:

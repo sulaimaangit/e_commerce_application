@@ -32,6 +32,14 @@ public interface OrderRepository extends JpaRepository<CustomerOrder, Long>, Jpa
     @Query("SELECT i.order.id, SUM(i.quantity) FROM OrderItem i WHERE i.order.id IN :ids GROUP BY i.order.id")
     List<Object[]> unitCounts(@Param("ids") Collection<Long> ids);
 
+    /** Orders that hold stock although nothing has been paid: awaiting payment, or cash on delivery not yet packed. */
+    @Query("""
+            SELECT COUNT(o) FROM CustomerOrder o WHERE o.ownerEmail = :owner AND o.paidAt IS NULL
+            AND o.status IN (com.example.order_service.entity.OrderStatus.PENDING,
+                             com.example.order_service.entity.OrderStatus.CONFIRMED)
+            """)
+    long countOpenUnpaid(@Param("owner") String ownerEmail);
+
     long countByStatusIn(Collection<OrderStatus> statuses);
 
     long countByStatus(OrderStatus status);

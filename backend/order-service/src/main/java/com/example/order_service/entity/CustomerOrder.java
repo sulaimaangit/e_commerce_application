@@ -13,6 +13,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +28,14 @@ import lombok.Setter;
 public class CustomerOrder {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /**
+     * Refuses a write based on an outdated copy. Without it, a customer editing an order at the very moment its
+     * payment arrives could end up with the new items confirmed against the old, smaller payment.
+     */
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     @Column(name = "owner_email", nullable = false, length = 320)
     private String ownerEmail;
