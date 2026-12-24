@@ -9,12 +9,12 @@ updates:
     directory: /backend
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
-    # The first matching group wins. Spring's minor versions change the most, so they get their own pull request and
-    # cannot hold up the rest when they need work.
+    # Spring's minor versions change the most, so they get their own pull request and cannot hold up the rest when they
+    # need work. The exclusion is needed: without it Spring Boot ended up in "minor", whatever the order here.
     groups:
       patch: { update-types: [patch] }
       spring-minor: { patterns: ["org.springframework*"], update-types: [minor] }
-      minor: { update-types: [minor] }
+      minor: { exclude-patterns: ["org.springframework*"], update-types: [minor] }
 
   - package-ecosystem: npm
     directory: /frontend
