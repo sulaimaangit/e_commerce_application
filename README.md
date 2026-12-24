@@ -386,7 +386,7 @@ CRON_TZ=Asia/Kolkata
 
 - Product creation initializes stock locally in the same database transaction.
 - Order placement/edit records an order event in the order database's transactional outbox; inventory reservation and its result event are committed together in the catalog database.
-- Payment intent creation and payment webhook status changes record their resulting events in the payment database's outbox. Order status changes and their events are committed together.
+- Payment intent creation and payment webhook status changes record their resulting events in the order database's outbox (payments live in order-service). Order status changes and their events are committed together.
 - Outbox publishers poll small batches every 1.5 seconds, publish to the existing topics with the aggregate key, retry failures with bounded exponential backoff, and retain published rows for three days. Delivery is at least once; consumers use event-ID deduplication and idempotent state transitions.
 - A successful payment webhook results in `PaymentSucceeded`; order confirms, the local cart is cleared in the order transaction, and an asynchronous in-process listener logs the status notification.
 - Order cancellation triggers payment cancellation/refund and catalog consumes `OrderCancelled` to release reserved inventory.
