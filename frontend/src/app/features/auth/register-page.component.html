@@ -1,11 +1,11 @@
 <section class="auth-wrap container">
   <div class="auth-photo">
-    <span class="eyebrow">Make yourself at home</span>
-    <h1>Good things<br />are better<br />shared.</h1>
-    <p>Create an account to get started.</p>
+    <span class="eyebrow">Join RigForge</span>
+    <h1>Plan it.<br />Build it.<br />Track it.</h1>
+    <p>Create an account to save your addresses, check out faster and track every order.</p>
   </div>
   <form class="auth-form" [formGroup]="form" (ngSubmit)="submit()">
-    <span class="eyebrow">A fresh start</span>
+    <span class="eyebrow">New customer</span>
     <h2>Create account</h2>
     @if (error()) {
       <div class="alert" role="alert">{{ error() }}</div>

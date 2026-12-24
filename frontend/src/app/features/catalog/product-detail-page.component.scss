@@ -7,15 +7,15 @@
 .photo { overflow: hidden; border-radius: 1.1rem; background: #fff; border: 1px solid var(--line); aspect-ratio: 1; }
 .photo img { width: 100%; height: 100%; object-fit: contain; padding: 1.5rem; }
 .placeholder {
-  width: 100%; height: 100%; display: grid; place-items: center; color: #9fb3a6;
-  background: radial-gradient(circle at 50% 45%, #fff 0%, #eef1ea 70%);
+  width: 100%; height: 100%; display: grid; place-items: center; color: #a3acc6;
+  background: radial-gradient(circle at 50% 45%, #fff 0%, #eef1f8 70%);
   svg { width: 30%; height: 30%; fill: none; stroke: currentColor; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
 }
 .thumbs { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.2rem; }
 .thumbs button {
   flex: none; width: 4.5rem; height: 4.5rem; padding: 0.25rem; border-radius: 0.6rem; border: 2px solid var(--line);
   background: #fff; cursor: pointer; transition: border-color 0.15s;
-  &:hover { border-color: #b9c6bc; }
+  &:hover { border-color: #bcc4da; }
   &.active { border-color: var(--brand); }
   img { width: 100%; height: 100%; object-fit: contain; }
 }
@@ -28,7 +28,7 @@
 .badge.low { color: #8a5212; background: #fbf0df; }
 .badge.out { color: var(--danger); background: #f7e5e5; }
 .tax { color: var(--muted); font-size: 0.8rem; margin: 0.4rem 0 1.2rem; }
-.description { line-height: 1.75; color: #3d4740; white-space: pre-line; margin: 0 0 1.5rem; }
+.description { line-height: 1.75; color: #3a4157; white-space: pre-line; margin: 0 0 1.5rem; }
 .add { min-width: 12rem; min-height: 3.1rem; font-size: 1rem; }
 .cart-message { color: var(--brand); font-weight: 700; a { margin-left: 0.4rem; } }
 .facts { border-top: 1px solid var(--line); margin: 2rem 0 0; }
@@ -50,7 +50,7 @@
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 1rem; }
 
 .missing { padding: 3rem 0; max-width: 32rem; h1 { letter-spacing: -0.04em; } p { color: var(--muted); line-height: 1.6; } }
-.skeleton { background: linear-gradient(100deg, #e9ece6 20%, #f4f5f2 40%, #e9ece6 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; border: 0; }
+.skeleton { background: linear-gradient(100deg, #e8ebf3 20%, #f3f5fa 40%, #e8ebf3 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; border: 0; }
 .line { height: 1rem; border-radius: 0.4rem; margin-bottom: 0.9rem; }
 .line.tall { height: 2.6rem; }
 .w30 { width: 30%; } .w40 { width: 40%; } .w70 { width: 70%; } .w80 { width: 80%; } .w90 { width: 90%; }

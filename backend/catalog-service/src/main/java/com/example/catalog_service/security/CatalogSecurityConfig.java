@@ -53,7 +53,8 @@ public class CatalogSecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/brands/{id}/deactivate",
                                 "/api/categories/{id}/deactivate", "/api/subcategories/{id}/deactivate")
                         .hasAuthority("ROLE_ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/products/{id}").hasAuthority("ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/products/{id}", "/api/categories/{id}",
+                                "/api/subcategories/{id}").hasAuthority("ROLE_ADMIN")
                         .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors

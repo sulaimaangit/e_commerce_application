@@ -8,30 +8,48 @@
     <button class="button" (click)="load()">Try again</button>
   } @else if (!cart()?.items?.length) {
     <div class="empty">
-      <p>Your cart is taking a little breather.</p>
+      <p>Your cart is empty.</p>
       <a class="button" routerLink="/catalog">Shop components</a>
     </div>
   } @else {
+    @if (actionError()) {
+      <p class="error-text" role="alert">{{ actionError() }}</p>
+    }
     <div class="cart-list">
       @for (item of cart()!.items; track item.productId) {
-        <article class="row">
+        <article class="row" [attr.aria-busy]="updating() === item.productId">
           <div class="product-line">
-            <a [routerLink]="['/catalog', item.productId]">{{ item.productName }}</a><small
-              >Qty {{ item.quantity }}</small
-            >
+            <a [routerLink]="['/catalog', item.productId]">{{ item.productName }}</a>
+            @if (auth.isAuthenticated()) {
+              <small>{{ item.unitPrice | currency: 'INR' }} each</small>
+            }
           </div>
           <div class="item-actions">
+            <div class="stepper" role="group" [attr.aria-label]="'Quantity of ' + item.productName">
+              <button
+                type="button"
+                (click)="changeQuantity(item.productId, item.quantity - 1)"
+                [disabled]="updating() !== null"
+                [attr.aria-label]="item.quantity === 1 ? 'Remove ' + item.productName : 'One fewer ' + item.productName"
+              >−</button>
+              <span class="qty" aria-live="polite">{{ item.quantity }}</span>
+              <button
+                type="button"
+                (click)="changeQuantity(item.productId, item.quantity + 1)"
+                [disabled]="updating() !== null || item.quantity >= maxQuantity"
+                [attr.aria-label]="'One more ' + item.productName"
+              >+</button>
+            </div>
             @if (auth.isAuthenticated()) {
-              <strong>{{ item.lineTotal | currency: 'INR' }}</strong>
+              <strong class="line-total">{{ item.lineTotal | currency: 'INR' }}</strong>
             }
             <button
-              class="text-button"
+              class="text-button remove"
               type="button"
-              (click)="addOne(item.productId)"
+              (click)="remove(item.productId)"
               [disabled]="updating() !== null"
-            >
-              Add one
-            </button>
+              [attr.aria-label]="'Remove ' + item.productName + ' from the cart'"
+            >Remove</button>
           </div>
         </article>
       }
@@ -44,7 +62,7 @@
       }
       @if (confirmClear()) {
         <div class="confirm-clear" role="group" aria-label="Confirm clearing the cart">
-          <span>Remove every item?</span>
+          <span>Remove all items from your cart?</span>
           <button class="text-button" type="button" (click)="clearCart()" [disabled]="clearing()">
             {{ clearing() ? 'Clearing…' : 'Yes, clear cart' }}
           </button>
@@ -66,7 +84,7 @@
         <a class="button" routerLink="/checkout">Continue to checkout</a>
       } @else {
         <a class="button" routerLink="/auth/login" [queryParams]="{ returnUrl: '/checkout' }">
-          Sign in to checkout
+          Sign in to check out
         </a>
       }
     </div>

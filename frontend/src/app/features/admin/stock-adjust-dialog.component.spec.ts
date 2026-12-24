@@ -49,7 +49,7 @@ describe('StockAdjustDialogComponent', () => {
     expect(c.step()).toBe('review');
     expect(text()).toContain('10 → 15');
     expect(text()).toContain('(+5)');
-    expect(text()).toContain('available becomes 12');
+    expect(text()).toContain('available stock becomes 12');
     http.expectNone('/api/admin/inventory/7/adjustments');
 
     c.submit();
@@ -81,7 +81,7 @@ describe('StockAdjustDialogComponent', () => {
     adjust.c.review();
     adjust.fixture.detectChanges();
     expect(adjust.text()).toContain('10 → 12');
-    expect(adjust.text()).toContain('available becomes 9');
+    expect(adjust.text()).toContain('available stock becomes 9');
   });
 
   it('blocks a change that would take on-hand below what open orders have reserved', () => {

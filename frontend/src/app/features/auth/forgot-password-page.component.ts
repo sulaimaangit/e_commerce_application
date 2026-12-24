@@ -18,8 +18,7 @@ import { AuthService } from './auth.service';
       <h1>Forgot your password?</h1>
       @if (sent()) {
         <p class="success" role="status">
-          If an account exists for <strong>{{ sentTo() }}</strong>, we've sent a link to reset the password. It
-          expires in 30 minutes and works once.
+          If an account exists for <strong>{{ sentTo() }}</strong>, we've sent a link to reset your password. It works once and expires in 30 minutes.
         </p>
         <p class="hint">Nothing in your inbox? Check spam, or try again in a minute.</p>
         <div class="actions">

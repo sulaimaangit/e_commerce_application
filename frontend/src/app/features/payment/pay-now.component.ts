@@ -170,7 +170,7 @@ export class PayNowComponent implements OnInit {
       locale: 'en',
       appearance: {
         theme: 'stripe',
-        variables: { colorPrimary: '#275b43', colorDanger: '#a12c2c', borderRadius: '10px' },
+        variables: { colorPrimary: 'var(--brand)', colorDanger: 'var(--danger)', borderRadius: '10px' },
       },
     });
     this.element = this.elements.create('payment', { layout: 'tabs' });

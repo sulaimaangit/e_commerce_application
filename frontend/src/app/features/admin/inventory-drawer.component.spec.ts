@@ -52,7 +52,7 @@ describe('InventoryDrawerComponent', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toContain('11 Jan 2026, 10:30 am'); // 05:00Z in IST
     expect(rows[0]).toContain('Reserved by order');
-    expect(rows[0]).toContain('order #55');
+    expect(rows[0]).toContain('Order #55');
     expect(rows[0]).toContain('+3');
     expect(rows[0]).toContain('system');
     expect(rows[1]).toContain('Opening balance');
@@ -77,13 +77,16 @@ describe('InventoryDrawerComponent', () => {
   });
 
   it('saves a new low-stock threshold', () => {
-    const { fixture, c, http, load, changed, text } = setup();
+    const { fixture, c, el, http, load, changed, text } = setup();
     load();
     expect(c.thresholdChanged()).toBe(false);
-    c.threshold.setValue(12);
+    // Through the real form: a form without [formGroup] would reload the page and never send this.
+    const input = el.querySelector('#threshold') as HTMLInputElement;
+    input.value = '12';
+    input.dispatchEvent(new Event('input'));
     expect(c.thresholdChanged()).toBe(true);
-
-    c.saveThreshold();
+    fixture.detectChanges();
+    (el.querySelector('form.threshold button[type=submit]') as HTMLButtonElement).click();
     const request = http.expectOne('/api/admin/inventory/7/threshold');
     expect(request.request.method).toBe('PATCH');
     expect(request.request.body).toEqual({ lowStockThreshold: 12 });

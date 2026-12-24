@@ -39,6 +39,10 @@
       <p class="hint">
         We’re reserving your items and setting up payment. This only takes a moment.
       </p>
+    } @else if (value.status === 'CONFIRMED' && value.paymentMethod === 'CASH_ON_DELIVERY') {
+      <p class="success">
+        Your order is confirmed. Please keep {{ value.totalAmount | currency: 'INR' }} ready to pay when it arrives.
+      </p>
     } @else if (value.status === 'CONFIRMED') {
       <p class="success">Your order is confirmed.</p>
     } @else if (value.status === 'CANCELLED') {

@@ -16,7 +16,7 @@ tr.stale { opacity: 0.55; }
 td small { display: block; color: var(--muted); }
 .name { font-weight: 800; color: var(--brand); text-decoration: none; }
 .name:hover { text-decoration: underline; }
-.skeleton td span { display: block; height: 1.1rem; border-radius: 0.4rem; background: linear-gradient(100deg, #e9ece6 20%, #f4f5f2 40%, #e9ece6 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+.skeleton td span { display: block; height: 1.1rem; border-radius: 0.4rem; background: linear-gradient(100deg, #e8ebf3 20%, #f3f5fa 40%, #e8ebf3 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
 .empty { text-align: center; padding: 3rem 1rem; color: var(--muted); }
 .empty h2 { color: var(--ink); }
 .paging { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1.2rem; }

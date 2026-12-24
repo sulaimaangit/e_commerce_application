@@ -2,6 +2,8 @@ package com.example.order_service.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,11 +14,14 @@ import com.example.order_service.dto.OrderItemRequest;
 import com.example.order_service.dto.SalesReportResponse;
 import com.example.order_service.entity.CustomerOrder;
 import com.example.order_service.entity.OrderStatus;
+import com.example.order_service.entity.PaymentMethod;
+import com.example.ecommerce.events.SagaEvents;
 import com.example.order_service.repository.OrderRepository;
 import com.example.order_service.cart.service.CartService;
 import com.example.order_service.outbox.OutboxEventWriter;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -53,6 +58,59 @@ class OrderServiceImplTest {
         assertThat(order.getItems().getFirst().getUnitPrice()).isEqualByComparingTo("8.25");
         assertThat(order.getPaymentAttemptKey()).isEqualTo("order-12-attempt-1");
         verify(outboxEvents).publish(any(), any(), any());
+    }
+
+    private CustomerOrder pending(PaymentMethod method) {
+        CustomerOrder order = new CustomerOrder();
+        order.setId(40L);
+        order.setOwnerEmail("buyer@example.com");
+        order.setStatus(OrderStatus.PENDING);
+        order.setPaymentMethod(method);
+        order.setTotalAmount(new BigDecimal("999.00"));
+        order.setPaymentAttemptKey("order-40-attempt-1");
+        when(orderRepository.findWithItemsById(40L)).thenReturn(Optional.of(order));
+        // the online-payment path does not save the order
+        lenient().when(orderRepository.save(any(CustomerOrder.class))).thenAnswer(call -> call.getArgument(0));
+        return order;
+    }
+
+    @Test
+    void cashOnDeliveryIsConfirmedOnceStockIsReservedWithoutAnOnlinePayment() {
+        CustomerOrder order = pending(PaymentMethod.CASH_ON_DELIVERY);
+
+        orderService.inventoryReserved(40L);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(order.getPaymentStatus()).isNull();
+        verify(cartService).clear("buyer@example.com");
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(outboxEvents).publish(any(), any(), events.capture());
+        assertThat(events.getValue()).isInstanceOf(SagaEvents.OrderStatusChanged.class);
+    }
+
+    @Test
+    void onlinePaymentsStillWaitForThePaymentAfterReservation() {
+        CustomerOrder order = pending(PaymentMethod.UPI);
+
+        orderService.inventoryReserved(40L);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
+        verify(cartService, never()).clear(any());
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(outboxEvents).publish(any(), any(), events.capture());
+        assertThat(events.getValue()).isInstanceOf(SagaEvents.PaymentIntentRequested.class);
+    }
+
+    @Test
+    void deliveringACashOnDeliveryOrderMarksItPaid() {
+        CustomerOrder order = pending(PaymentMethod.CASH_ON_DELIVERY);
+        order.setStatus(OrderStatus.SHIPPED);
+
+        orderService.updateStatus(40L, OrderStatus.DELIVERED, "admin@example.com");
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+        assertThat(order.getPaymentStatus()).isEqualTo("SUCCEEDED");
+        assertThat(order.getPaidAt()).isNotNull();
     }
 
     @Test

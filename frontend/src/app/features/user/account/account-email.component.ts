@@ -17,8 +17,8 @@ import { ACCOUNT_FORM_STYLES } from './account-styles';
   imports: [ReactiveFormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: ACCOUNT_FORM_STYLES + `.badge { display: inline-block; font-size: 0.75rem; font-weight: 800; border-radius: 999px; padding: 0.1rem 0.6rem; margin-left: 0.4rem; }
-    .badge.ok { background: #e4efe8; color: var(--brand); } .badge.warn { background: #fff0cf; color: #6a4a00; }
-    .sent { background: #e4efe8; color: var(--brand); border-radius: 0.6rem; padding: 0.8rem 1rem; font-weight: 600; max-width: 34rem; }`,
+    .badge.ok { background: var(--brand-tint); color: var(--brand); } .badge.warn { background: #fff0cf; color: #6a4a00; }
+    .sent { background: var(--brand-tint); color: var(--brand); border-radius: 0.6rem; padding: 0.8rem 1rem; font-weight: 600; max-width: 34rem; }`,
   template: `
     <p>
       Your email address is <strong>{{ profile().email }}</strong>

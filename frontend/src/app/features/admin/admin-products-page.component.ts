@@ -141,7 +141,7 @@ export class AdminProductsPageComponent implements OnInit {
     this.admin.deleteProduct(product.id).subscribe({
       next: () => {
         this.deletingId.set(null);
-        this.toast.show(`${product.name} deleted`);
+        this.toast.show(`${product.name} deleted.`);
         // Step back a page when the last product on this page was removed.
         const page = this.products().length === 1 && this.page() > 0 ? this.page() - 1 : this.page();
         this.requestedPage.next(page);

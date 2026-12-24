@@ -211,6 +211,12 @@ public class OrderServiceImpl implements OrderService {
                     "Invalid order status transition: " + order.getStatus() + " to " + newStatus);
         }
         changeStatus(order, newStatus, actor, null);
+        if (newStatus == OrderStatus.DELIVERED && order.getPaymentMethod() == PaymentMethod.CASH_ON_DELIVERY
+                && !"SUCCEEDED".equals(order.getPaymentStatus())) {
+            // The cash is collected when the parcel is handed over.
+            order.setPaymentStatus("SUCCEEDED");
+            order.setPaidAt(java.time.Instant.now());
+        }
         CustomerOrder saved = orderRepository.save(order);
         publishStatusChanged(saved);
         return saved;
@@ -220,6 +226,14 @@ public class OrderServiceImpl implements OrderService {
     public void inventoryReserved(Long id) {
         CustomerOrder order = orderRepository.findWithItemsById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (order.getStatus() == OrderStatus.PENDING && order.getPaymentMethod() == PaymentMethod.CASH_ON_DELIVERY) {
+            // Nothing to pay online: the items are held, so the order is confirmed and paid for on delivery.
+            changeStatus(order, OrderStatus.CONFIRMED, SYSTEM, "Cash on delivery: items reserved, pay when it arrives");
+            CustomerOrder saved = orderRepository.save(order);
+            cartService.clear(order.getOwnerEmail());
+            publishStatusChanged(saved);
+            return;
+        }
         if (order.getStatus() == OrderStatus.PENDING && order.getPaymentIntentId() == null) {
             outboxEvents.publish(EventTopics.PAYMENT_EVENTS, id, new SagaEvents.PaymentIntentRequested(id,
                     order.getOwnerEmail(), order.getTotalAmount(), MARKET_CURRENCY, order.getPaymentAttemptKey(),

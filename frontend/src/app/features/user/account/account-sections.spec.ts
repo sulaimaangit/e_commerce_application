@@ -65,7 +65,7 @@ describe('AccountProfileComponent', () => {
 
     expect(saved).toHaveBeenCalledWith(updated);
     expect(TestBed.inject(AuthState).user()?.name).toBe('Asha R. Rao'); // visible in the header immediately
-    expect(TestBed.inject(ToastService).message()).toBe('Profile saved');
+    expect(TestBed.inject(ToastService).message()).toBe('Profile saved.');
   });
 
   it('clears an emptied phone and avatar', () => {
@@ -239,7 +239,7 @@ describe('AccountPasswordComponent', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
     fixture.detectChanges();
     expect(changed).toHaveBeenCalled();
-    expect(TestBed.inject(ToastService).message()).toBe('Password changed');
+    expect(TestBed.inject(ToastService).message()).toBe('Password changed.');
     expect(c.form.getRawValue()).toEqual({ currentPassword: '', newPassword: '', confirm: '' });
   });
 
@@ -256,7 +256,7 @@ describe('AccountPasswordComponent', () => {
     expect(request.request.body.newPassword).toBe('FirstPass123');
     request.flush(null, { status: 204, statusText: 'No Content' });
     fixture.detectChanges();
-    expect(TestBed.inject(ToastService).message()).toBe('Password set');
+    expect(TestBed.inject(ToastService).message()).toBe('Password set.');
   });
 
   it('shows the server\'s verdict on a wrong current password or a reused one', () => {

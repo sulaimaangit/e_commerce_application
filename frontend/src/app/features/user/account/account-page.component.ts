@@ -85,7 +85,7 @@ export const unsavedChangesGuard: CanDeactivateFn<{ hasUnsavedChanges(): boolean
     .tabs button.active { color: var(--brand); border-bottom-color: var(--brand); }
     .tabs button.danger.active { color: var(--danger); border-bottom-color: var(--danger); }
     .panel { padding: 1.3rem; }
-    .skeleton { height: 18rem; border-radius: var(--radius); background: linear-gradient(100deg, #e9ece6 20%, #f4f5f2 40%, #e9ece6 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+    .skeleton { height: 18rem; border-radius: var(--radius); background: linear-gradient(100deg, #e8ebf3 20%, #f3f5fa 40%, #e8ebf3 60%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
     @keyframes shimmer { to { background-position-x: -200%; } }
   `,
 })

@@ -50,7 +50,7 @@ export class RegisterPageComponent {
     const { name, email, password } = this.form.getRawValue();
     this.service.register({ name: name.trim(), email: normaliseEmail(email), password }).subscribe({
       next: (result) => {
-        this.toast.show('Welcome to RigForge! We sent a link to your email: verify it to place orders.');
+        this.toast.show('Welcome to RigForge! We sent a verification link to your email. Verify it to place orders.');
         this.finish(result);
       },
       error: (e) => {

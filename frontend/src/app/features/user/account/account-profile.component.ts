@@ -39,7 +39,7 @@ import { ACCOUNT_FORM_STYLES } from './account-styles';
 
       <label for="pf-phone">Mobile number</label>
       <input id="pf-phone" formControlName="phone" inputmode="tel" autocomplete="tel" placeholder="98765 43210" />
-      <small class="hint">Indian mobile number; saved as +91.</small>
+      <small class="hint">Indian mobile number, saved with the +91 prefix.</small>
       @if (showError('phone')) { <small class="alert">{{ fieldError('phone', 'Enter a 10-digit Indian mobile number.') }}</small> }
 
       <label for="pf-avatar">Profile picture link (optional)</label>
@@ -115,7 +115,7 @@ export class AccountProfileComponent {
         next: (profile) => {
           this.pending.set(false);
           this.auth.updateProfile({ name: profile.name }); // the header changes now, no reload
-          this.toast.show('Profile saved');
+          this.toast.show('Profile saved.');
           this.saved.emit(profile);
         },
         error: (e) => {

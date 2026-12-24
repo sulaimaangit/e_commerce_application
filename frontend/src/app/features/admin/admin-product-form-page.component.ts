@@ -84,10 +84,6 @@ export class AdminProductFormPageComponent implements OnInit {
       (sub) => sub.active || sub.id === this.subcategoryId(),
     ),
   );
-  /** Shown disabled until a category is chosen, and hidden when the chosen category has none. */
-  readonly showSubcategory = computed(
-    () => this.categoryId() === null || this.subcategoryOptions().length > 0,
-  );
 
   ngOnInit(): void {
     this.watchSelect('brandId', this.brandId, 'brand');

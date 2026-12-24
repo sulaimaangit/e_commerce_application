@@ -128,12 +128,55 @@ public class TaxonomyService {
         return SubcategoryResponse.from(subcategories.save(subcategory));
     }
 
+    /**
+     * Deletes a category and its subcategories. Refused for the "Uncategorised" fallback and while live
+     * products are filed under it (move or delete those first). Products that were already deleted from the
+     * shop keep their row for order history, so they are moved to the fallback category.
+     */
+    @Transactional
+    public void deleteCategory(Long id) {
+        Category category = findCategory(id);
+        Category fallback = categories.findFirstByDisplayOrderGreaterThanEqualOrderByIdAsc(FALLBACK_ORDER)
+                .orElseThrow(() -> ApiException.conflict("The Uncategorised category is missing"));
+        if (fallback.getId().equals(id)) {
+            throw ApiException.conflict("The Uncategorised category is kept for products without a category");
+        }
+        long live = products.countByCategory_IdAndDeletedFalse(id);
+        if (live > 0) {
+            throw ApiException.conflict("Category still has " + live + " " + plural(live, "product", "products")
+                    + "; move or delete them first");
+        }
+        products.moveDeletedToCategory(id, fallback.getId());
+        subcategories.deleteAll(subcategories.findByCategory_IdOrderByDisplayOrderAscNameAsc(id));
+        categories.delete(findCategory(id));
+    }
+
+    /** Deletes a subcategory. Refused while live products use it; deleted products just lose the link. */
+    @Transactional
+    public void deleteSubcategory(Long id) {
+        findSubcategory(id);
+        long live = products.countBySubcategory_IdAndDeletedFalse(id);
+        if (live > 0) {
+            throw ApiException.conflict("Subcategory still has " + live + " " + plural(live, "product", "products")
+                    + "; move or delete them first");
+        }
+        products.unlinkDeletedFromSubcategory(id);
+        subcategories.delete(findSubcategory(id));
+    }
+
+    private static final int FALLBACK_ORDER = 9999;
+
+    private static String plural(long count, String one, String many) {
+        return count == 1 ? one : many;
+    }
+
     private void requireDeactivatable(Category category) {
         long activeChildren = subcategories.countByCategory_IdAndActiveTrue(category.getId());
         long productCount = products.countByCategory_IdAndDeletedFalse(category.getId());
         if (activeChildren > 0 || productCount > 0) {
-            throw ApiException.conflict("Category still has " + activeChildren + " active subcategories and "
-                    + productCount + " products; deactivate or reassign them first");
+            throw ApiException.conflict("Category still has " + activeChildren + " active "
+                    + plural(activeChildren, "subcategory", "subcategories") + " and " + productCount + " "
+                    + plural(productCount, "product", "products") + "; deactivate or reassign them first");
         }
     }
 
