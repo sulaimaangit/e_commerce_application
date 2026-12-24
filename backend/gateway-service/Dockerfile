@@ -5,7 +5,7 @@ RUN set -eux; \
     gradle :gateway-service:bootJar --no-daemon; \
     java -Djarmode=tools -jar "$(find gateway-service/build/libs -maxdepth 1 -type f -name 'gateway-service-*.jar' ! -name '*-plain.jar' -print -quit)" extract --layers --launcher --destination extracted
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 RUN addgroup -S spring && adduser -S spring -G spring && mkdir -p /logs && chown spring:spring /logs
 COPY --from=build --chown=spring:spring /workspace/extracted/dependencies/ ./
