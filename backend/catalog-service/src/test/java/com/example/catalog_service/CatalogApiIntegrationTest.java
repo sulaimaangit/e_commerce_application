@@ -1,6 +1,7 @@
 package com.example.catalog_service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -95,6 +96,47 @@ class CatalogApiIntegrationTest {
                 {"name":"%s","price":%s,"stockQuantity":%d,"brandId":%d,"categoryId":%d,"subcategoryId":%s}
                 """.formatted(name, price, stock, brand, category, sub)).andExpect(status().isCreated())).get("id")
                 .asLong();
+    }
+
+    @Test
+    void productPagesCarryAGalleryAndSpecsThatListsLeaveOut() throws Exception {
+        long intel = idOfBrand("Intel");
+        long cpu = idOfCategory("Processor (CPU)");
+        String tag = "Gallery " + UNIQUE.incrementAndGet();
+        long id = body(send(post("/api/products"), admin(), """
+                {"name":"%s","price":15000,"stockQuantity":3,"brandId":%d,"categoryId":%d,
+                 "imageUrl":"https://img.example/main.png",
+                 "images":["https://img.example/side.png"," https://img.example/box.png "],
+                 "specs":[{"label":"Cores","value":"6"},{"label":"Socket","value":" LGA1200 "}]}
+                """.formatted(tag, intel, cpu)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.images", hasSize(2)))).get("id").asLong();
+
+        send(get("/api/products/" + id), null, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.images[1]").value("https://img.example/box.png"))
+                .andExpect(jsonPath("$.specs[*].label", contains("Cores", "Socket")))
+                .andExpect(jsonPath("$.specs[1].value").value("LGA1200"));
+        // lists stay light
+        send(get("/api/products").param("q", tag), null, null)
+                .andExpect(jsonPath("$.content[0].name").value(tag))
+                .andExpect(jsonPath("$.content[0].images").doesNotExist())
+                .andExpect(jsonPath("$.content[0].specs").doesNotExist());
+
+        // an edit that does not mention them keeps both; an empty list clears one
+        send(put("/api/products/" + id), admin(), """
+                {"name":"%s","price":14000,"stockQuantity":3,"brandId":%d,"categoryId":%d}
+                """.formatted(tag, intel, cpu)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.images", hasSize(2))).andExpect(jsonPath("$.specs", hasSize(2)));
+        send(put("/api/products/" + id), admin(), """
+                {"name":"%s","price":14000,"stockQuantity":3,"brandId":%d,"categoryId":%d,"images":[]}
+                """.formatted(tag, intel, cpu)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.images", hasSize(0))).andExpect(jsonPath("$.specs", hasSize(2)));
+
+        // bad gallery addresses and blank spec rows are field errors
+        send(put("/api/products/" + id), admin(), """
+                {"name":"%s","price":14000,"stockQuantity":3,"brandId":%d,"categoryId":%d,
+                 "images":["not a url"],"specs":[{"label":"","value":"x"}]}
+                """.formatted(tag, intel, cpu)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 
     @Test

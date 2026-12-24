@@ -9,6 +9,7 @@ import com.example.catalog_service.entity.Inventory;
 import com.example.catalog_service.entity.InventoryReservation;
 import com.example.catalog_service.entity.MovementType;
 import com.example.catalog_service.entity.Product;
+import com.example.catalog_service.entity.ProductSpec;
 import com.example.catalog_service.entity.ReservationStatus;
 import com.example.catalog_service.entity.Subcategory;
 import com.example.catalog_service.exception.ApiException;
@@ -59,14 +60,14 @@ public class CatalogService {
         inventoryRepository.save(inventory);
         ledger.record(inventory, MovementType.INITIAL, request.stockQuantity(), 0, "Product created", null,
                 InventoryLedger.currentActor(), null);
-        return ProductResponse.from(saved, request.stockQuantity());
+        return ProductResponse.detailed(saved, request.stockQuantity());
     }
 
     @Transactional(readOnly = true)
     public ProductResponse findProduct(Long id) {
         Product product = productRepository.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
-        return ProductResponse.from(product, inventory(id).getAvailableQuantity());
+        return ProductResponse.detailed(product, inventory(id).getAvailableQuantity());
     }
 
     /** Updates the product details and sets the sellable stock; units reserved by open orders are untouched. */
@@ -82,7 +83,7 @@ public class CatalogService {
             ledger.record(inventory, MovementType.ADJUSTMENT, change, 0, "Product edited", null,
                     InventoryLedger.currentActor(), null);
         }
-        return ProductResponse.from(productRepository.save(product), inventory.getAvailableQuantity());
+        return ProductResponse.detailed(productRepository.save(product), inventory.getAvailableQuantity());
     }
 
     /**
@@ -283,6 +284,14 @@ public class CatalogService {
         product.setCategory(category);
         product.setSubcategory(subcategory);
         product.setImageUrl(request.imageUrl());
+        if (request.images() != null) {
+            product.getImages().clear();
+            request.images().stream().map(String::trim).forEach(product.getImages()::add);
+        }
+        if (request.specs() != null) {
+            product.getSpecs().clear();
+            request.specs().forEach(s -> product.getSpecs().add(new ProductSpec(s.label().trim(), s.value().trim())));
+        }
     }
 
     private Inventory lockedInventory(Long productId) {

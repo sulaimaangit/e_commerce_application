@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { RouterLink } from '@angular/router';
 import { Order } from '../../core/models/api.models';
 import { OrderService } from './order.service';
+import { statusTitle } from './order-status';
 
 @Component({
   selector: 'app-orders-page',
@@ -12,6 +13,7 @@ import { OrderService } from './order.service';
   styleUrl: './orders-page.component.scss',
 })
 export class OrdersPageComponent implements OnInit {
+  readonly statusTitle = statusTitle;
   private readonly service = inject(OrderService);
   readonly orders = signal<Order[]>([]);
   readonly loading = signal(true);

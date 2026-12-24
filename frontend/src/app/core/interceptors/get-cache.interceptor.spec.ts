@@ -53,10 +53,37 @@ describe('getCacheInterceptor', () => {
     controller.expectNone('/api/products?page=0');
   });
 
-  it('does not cache non-product reads', () => {
+  it('caches the shop brand and category lists, but not the admin lists', () => {
     http.get('/api/brands').subscribe();
     controller.expectOne('/api/brands').flush([]);
     http.get('/api/brands').subscribe();
-    controller.expectOne('/api/brands').flush([]);
+    controller.expectNone('/api/brands');
+
+    http.get('/api/categories', { params: { includeInactive: true } }).subscribe();
+    controller.expectOne('/api/categories?includeInactive=true').flush([]);
+    http.get('/api/categories', { params: { includeInactive: true } }).subscribe();
+    controller.expectOne('/api/categories?includeInactive=true').flush([]);
+  });
+
+  it('shares one request between callers asking at the same time', () => {
+    const seen: unknown[] = [];
+    http.get('/api/categories').subscribe((v) => seen.push(v));
+    http.get('/api/categories').subscribe((v) => seen.push(v));
+    controller.expectOne('/api/categories').flush([{ id: 1 }]);
+    expect(seen).toEqual([[{ id: 1 }], [{ id: 1 }]]);
+  });
+
+  it('does not keep failures', () => {
+    http.get('/api/categories').subscribe({ error: () => undefined });
+    controller.expectOne('/api/categories').flush(null, { status: 503, statusText: 'Unavailable' });
+    http.get('/api/categories').subscribe();
+    controller.expectOne('/api/categories').flush([]);
+  });
+
+  it('does not cache other reads', () => {
+    http.get('/api/orders').subscribe();
+    controller.expectOne('/api/orders').flush([]);
+    http.get('/api/orders').subscribe();
+    controller.expectOne('/api/orders').flush([]);
   });
 });

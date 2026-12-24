@@ -6,8 +6,39 @@
     <p class="error-text" role="alert">{{ error() }}</p>
   } @else if (order(); as value) {
     <span class="eyebrow">Order #{{ value.id }}</span>
-    <h1>{{ value.status }}</h1>
-    <p>Placed {{ value.createdAt | date: 'medium' }}</p>
+    <h1>{{ title() }}</h1>
+    <p>{{ detail() }}</p>
+    <p class="meta">
+      Placed {{ value.createdAt | date: 'medium' }}
+      @if (live()) {
+        <span class="live"><span class="pulse" aria-hidden="true"></span>Updates automatically</span>
+      }
+    </p>
+
+    <section class="surface track" aria-labelledby="track-head">
+      <h2 id="track-head" class="sr-only">Order progress</h2>
+      <ol class="timeline" aria-live="polite">
+        @for (step of steps(); track step.status) {
+          <li [class]="step.state" [attr.aria-current]="step.state === 'current' ? 'step' : null">
+            <span class="dot" aria-hidden="true">
+              @if (step.state === 'done') { ✓ } @else if (step.state === 'cancelled') { ✕ }
+            </span>
+            <div>
+              <strong>{{ step.label }}</strong>
+              @if (step.at) {
+                <time [attr.datetime]="step.at">{{ step.at | date: 'd MMM, h:mm a' }}</time>
+              } @else {
+                <small>Not yet</small>
+              }
+              @if (step.note && step.state !== 'upcoming') {
+                <small class="note">{{ step.note }}</small>
+              }
+            </div>
+            <span class="sr-only">{{ step.state === 'done' ? 'completed' : step.state === 'current' ? 'current step' : step.state === 'cancelled' ? 'order cancelled' : 'not reached yet' }}</span>
+          </li>
+        }
+      </ol>
+    </section>
     <div class="surface items">
       @for (item of value.items; track item.productId) {
         <div>

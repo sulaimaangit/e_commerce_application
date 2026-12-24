@@ -54,6 +54,8 @@ describe('SignInFlow', () => {
     const done = flow.complete(result, null);
     http.expectOne('/api/cart/items').flush({});
     http.expectOne('/api/cart/items').flush({}, { status: 409, statusText: 'Conflict' });
+    // the header badge re-reads the merged cart
+    http.expectOne('/api/cart').flush({ items: [], totalQuantity: 1, totalAmount: 0 });
     await done;
     expect(toast.message()).toContain('One saved item could not be added');
     expect(navigate).toHaveBeenCalledWith('/');

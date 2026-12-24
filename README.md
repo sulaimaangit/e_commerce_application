@@ -20,11 +20,11 @@ The storefront and checkout target the Indian market: catalog and order amounts 
 
 | Service | Purpose | Container port | Compose host port |
 | --- | --- | ---: | ---: |
-| gateway-service | JWT validation, authorization, routing | 8080 | 8080 |
-| auth-service | Registration, login, refresh, bootstrap admin, current-user lookup | 8083 | 127.0.0.1:8083 |
-| catalog-service | Product, category, stock, and inventory reservations | 8081 | 127.0.0.1:8081 |
-| order-service | Orders, PostgreSQL carts, sales, payments (stub or Stripe test mode, signed webhooks); notification route is a placeholder | 8087 | 127.0.0.1:8087 |
-| frontend | Angular SPA served by Nginx | 80 | 127.0.0.1:4200 |
+| frontend | Angular SPA served by Nginx | 80 | 127.0.0.1:8000 |
+| gateway-service | JWT validation, authorization, routing | 8080 | 127.0.0.1:8080 |
+| auth-service | Registration, login, refresh, bootstrap admin, current-user lookup | 8081 | 127.0.0.1:8081 |
+| catalog-service | Product, category, stock, and inventory reservations | 8082 | 127.0.0.1:8082 |
+| order-service | Orders, PostgreSQL carts, sales, payments (stub or Stripe test mode, signed webhooks); notification route is a placeholder | 8083 | 127.0.0.1:8083 |
 | PostgreSQL | Per-service databases | 5432 | External by default; optional Compose profile |
 | Kafka | Saga event broker | 9092 | internal only |
 | Mailpit | Catches the emails the app sends while developing | 1025 / 8025 | 127.0.0.1:8025 (inbox) |
@@ -51,7 +51,7 @@ docker stats --no-stream
 docker images
 ```
 
-The local PostgreSQL 18 server must be running and bootstrapped before the default Compose stack starts. The gateway is bound on host port 8080; the storefront is loopback-only on port 4200. Backend service diagnostic ports are also loopback-only. Containers reach the host database through `host.docker.internal`; Kafka remains on the Compose network. Service readiness checks include the database health indicator, and the gateway waits for healthy business services. Java services use layered Spring Boot jars in non-root JRE Alpine images. The optional `local-db-container` profile uses the retained `postgres-data` volume and initializes the lowercase databases only on a brand-new volume. It is not started by default. Check startup and consumer logs with:
+The local PostgreSQL 18 server must be running and bootstrapped before the default Compose stack starts. Ports follow one scheme: 800x for the web tier (storefront 8000, Angular dev server 8001) and 808x for the API tier (gateway 8080, auth 8081, catalog 8082, order 8083). Every published port is bound to loopback, so only this machine can reach the stack; browsers go through the storefront, which proxies `/api` to the gateway. Containers reach the host database through `host.docker.internal`; Kafka remains on the Compose network. Service readiness checks include the database health indicator, and the gateway waits for healthy business services. Java services use layered Spring Boot jars in non-root JRE Alpine images. The optional `local-db-container` profile uses the retained `postgres-data` volume and initializes the lowercase databases only on a brand-new volume. It is not started by default. Check startup and consumer logs with:
 
 Compose limits Java heap sizing to 50% of each container's memory limit. There is no service registry: the gateway routes to `AUTH_SERVICE_URL`, `CATALOG_SERVICE_URL` and `ORDER_SERVICE_URL` (Compose sets them to the service names), and order-service reads catalog prices from `CATALOG_SERVICE_URL`. On AWS, point these at ECS service-discovery names or internal load balancers.
 
@@ -89,7 +89,7 @@ ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=<strong-admin-password>
 SPRING_PROFILES_ACTIVE=filelog
 APP_LOG_DIR=/logs
-CORS_ORIGINS=http://localhost:3000,http://localhost:5173
+CORS_ORIGINS=http://localhost:8000,http://localhost:8001
 IDEMPOTENCY_REQUIRED=false
 PAYMENT_PROVIDER=stub
 STRIPE_SECRET_KEY=
@@ -138,7 +138,7 @@ Rules the backend enforces:
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and pick or create a project.
 2. **APIs & Services → OAuth consent screen**: choose *External*, fill in the app name (RigForge) and your support email, and add the scopes `openid`, `email` and `profile` (these are the defaults). While the app is in *Testing*, add your Google accounts under *Test users*.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID**, application type **Web application**.
-4. Under **Authorised JavaScript origins** add `http://localhost:4200` for local use, and later your production origin, for example `https://shop.your-domain.example`. No redirect URIs are needed.
+4. Under **Authorised JavaScript origins** add `http://localhost:8000` (and `http://localhost:8001` if you use the dev server) for local use, and later your production origin, for example `https://shop.your-domain.example`. No redirect URIs are needed.
 5. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`) into `backend/.env` as `GOOGLE_CLIENT_ID=...` and restart the stack: `docker compose up -d auth-service`.
 
 The frontend learns the client id from `GET /api/auth/config`, so nothing needs rebuilding. If `GOOGLE_CLIENT_ID` is empty the button is simply not shown. Never commit real values: `.env` is git-ignored, and `.env.example` only documents the variable.
@@ -191,7 +191,7 @@ All of it is environment variables for auth-service (see `backend/.env.example`;
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `APP_BASE_URL` | `http://localhost:4200` | public address of the site; links in emails point here |
+| `APP_BASE_URL` | `http://localhost:8000` | public address of the site; links in emails point here |
 | `MAIL_PROVIDER` | `smtp` | `smtp` or `ses` |
 | `MAIL_FROM` | `RigForge <no-reply@rigforge.local>` | the From header (for SES it must be a verified identity) |
 | `SMTP_HOST` / `SMTP_PORT` | `mailpit` / `1025` | the SMTP server |
@@ -235,8 +235,8 @@ The Postman collection also contains requests for the account (profile, email, p
 ## Useful URLs
 
 - Gateway health: `http://localhost:8080/actuator/health`
-- Storefront: `http://localhost:4200`; catalog API through Nginx: `http://localhost:4200/api/products`
-- Backend diagnostic ports (8081, 8083, 8087) are bound to loopback
+- Storefront: `http://localhost:8000`; catalog API through Nginx: `http://localhost:8000/api/products`
+- Backend diagnostic ports (auth 8081, catalog 8082, order 8083) are bound to loopback
 - The gateway declares `/api/notifications/**`, but the order service does not currently implement a notification controller; its Postman capability request is a placeholder.
 
 ## Build and test without Docker
@@ -280,7 +280,7 @@ npm install
 npm start
 ```
 
-Open `http://localhost:4200/`. The customer routes include the home page, catalog, product detail, sign-in, and registration. Account, cart, checkout, order, payment, notification, and admin routes are also present; screens that need backend endpoints that do not exist are labeled as phase 2 in the UI and source.
+Open `http://localhost:8001/` (dev server) or `http://localhost:8000/` (Docker storefront). The customer routes include the home page, catalog, product detail, sign-in, and registration. Account, cart, checkout, order, payment, notification, and admin routes are also present; screens that need backend endpoints that do not exist are labeled as phase 2 in the UI and source.
 
 Create an optimized production build with `npm run build`; files are written to `frontend/dist/ecommerce-ui/browser`. Angular's production budgets cap the initial bundle at 320 KB raw, any emitted JavaScript file at 51 KB raw, and a component stylesheet at 8 KB warning / 12 KB error. A dependency-free post-build check also gzips the entry scripts and each lazy chunk, failing above 150 KB initial JavaScript or 50 KB for any lazy JavaScript chunk.
 
@@ -301,6 +301,46 @@ bash scripts/db/merge-payment-into-order.sh
 ```
 
 It copies payments, webhook records, processed-event markers, unexpired idempotency keys and any unpublished outbox events, refuses to run twice, and leaves the old `payment` database untouched so you can drop it when satisfied. New installations need nothing: the bootstrap scripts no longer create a `payment` database.
+
+## Production deploy checklist
+
+Work through this list before the store takes real orders. Nothing here is optional.
+
+**Payments**
+
+- [ ] **Replace the stub payment provider.** `PAYMENT_PROVIDER=stub` marks orders paid without charging anyone. Set `PAYMENT_PROVIDER=stripe` with live `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` and `STRIPE_WEBHOOK_SECRET`, and point the Stripe webhook at `https://<your-domain>/api/payments/webhooks/stripe`. The `prod` profile refuses to start with the stub unless `ALLOW_STUB_PAYMENTS=true`, which is only for a staging stack.
+- [ ] Make a real test purchase and a refund with live keys before announcing the store.
+
+**Profile and secrets**
+
+- [ ] Run every service with `SPRING_PROFILES_ACTIVE=prod` (add `,aws` on AWS for the smaller connection pools). The profile has no development fallbacks: a missing value stops startup.
+- [ ] Generate a new `JWT_SECRET` (`openssl rand -base64 48`), the same value for the gateway, auth and order services. Never reuse the development value.
+- [ ] Set strong, unique `APP_DB_PASSWORD` and `ADMIN_PASSWORD`. Keep secrets in a secret store (for example AWS Secrets Manager or SSM Parameter Store), never in the image or the repository. `backend/.env` stays git-ignored.
+- [ ] Set `APP_BASE_URL` to the public `https://` address (links in emails use it).
+
+**HTTPS, cookies and CORS**
+
+- [ ] Serve the site only over HTTPS (a load balancer or CDN in front of nginx). The HSTS header nginx sends only takes effect over HTTPS.
+- [ ] Keep `AUTH_REFRESH_COOKIE_SECURE=true` (the `prod` default) so the refresh cookie is never sent over plain HTTP.
+- [ ] Set `CORS_ORIGINS` to the public site address only, for example `https://www.example.in`.
+- [ ] Publish only the storefront (nginx). Do not expose the gateway, services, Kafka, Postgres or Mailpit to the internet.
+
+**Email**
+
+- [ ] Switch `MAIL_PROVIDER` to `ses` (or a real SMTP server) with a verified sending domain, and set `MAIL_FROM` to that domain. Mailpit is only for development.
+
+**Data and operations**
+
+- [ ] Use a managed PostgreSQL with automated backups and test a restore (see the next section). Flyway runs migrations on startup, so take a backup before each release.
+- [ ] Watch the `/actuator/health` checks from the load balancer; in `prod` they show only `UP` or `DOWN`, with no details.
+- [ ] Decide on log retention and where logs go (for example CloudWatch).
+- [ ] The login and registration rate limiter keeps its counts in each gateway's memory. Run one gateway, or move the limits to a shared store (Redis or the load balancer's WAF) before running several.
+
+**Store content**
+
+- [ ] Replace every `[bracketed]` placeholder on the Contact, Shipping, Returns, Privacy and Terms pages (`frontend/src/app/features/info/info-content.ts`) with real details, and have the policies legally reviewed.
+- [ ] Add real products with images, specifications and stock, and remove test data.
+- [ ] Sign in with Google stays off until `GOOGLE_CLIENT_ID` is set for the production origin.
 
 ## PostgreSQL backups and restore
 

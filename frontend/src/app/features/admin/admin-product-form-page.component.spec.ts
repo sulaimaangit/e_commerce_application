@@ -145,6 +145,49 @@ describe('AdminProductFormPageComponent', () => {
     expect(navigate).toHaveBeenCalledWith('/admin/products');
   });
 
+  it('loads and saves gallery images and specifications', () => {
+    const { component, http, fixture } = setup('7');
+    http.expectOne('/api/products/7').flush({
+      ...product,
+      images: ['https://img.example/a.png'],
+      specs: [{ label: 'Speed', value: '6000 MT/s' }],
+    });
+    fixture.detectChanges();
+    expect(component.form.controls.images.value).toBe('https://img.example/a.png');
+    expect(component.form.controls.specs.length).toBe(1);
+
+    component.form.controls.images.setValue('https://img.example/a.png\n  https://img.example/b.png \n');
+    component.addSpec('Capacity', '32 GB');
+    component.addSpec(); // left empty: ignored
+    component.form.controls.specs.at(2).markAsUntouched();
+    component.form.controls.specs.removeAt(2);
+    component.submit();
+
+    const request = http.expectOne('/api/products/7');
+    expect(request.request.body).toMatchObject({
+      images: ['https://img.example/a.png', 'https://img.example/b.png'],
+      specs: [
+        { label: 'Speed', value: '6000 MT/s' },
+        { label: 'Capacity', value: '32 GB' },
+      ],
+    });
+    request.flush(product);
+  });
+
+  it('rejects gallery lines that are not web addresses and half-filled specifications', () => {
+    const { component, http } = setup(null);
+    component.form.patchValue({ name: 'X', brandId: 1, categoryId: 20, images: 'not-a-url' });
+    component.submit();
+    expect(component.form.controls.images.errors).toEqual({ galleryUrl: true });
+    component.form.controls.images.setValue('');
+    component.addSpec('Cores', '');
+    component.submit();
+    http.expectNone('/api/products');
+    component.removeSpec(0);
+    component.submit();
+    http.expectOne('/api/products').flush(product);
+  });
+
   it('maps server field errors such as a mismatched subcategory onto the form', () => {
     const { component, http } = setup(null);
     component.form.patchValue({ name: 'X', brandId: 1, categoryId: 10, subcategoryId: 100 });

@@ -60,7 +60,7 @@ public class OrderController {
 
     @GetMapping("/{id}")
     public OrderResponse getMine(Principal principal, @PathVariable Long id) {
-        return OrderResponse.from(orderService.getMine(principal.getName(), id));
+        return OrderResponse.withTimeline(orderService.getMine(principal.getName(), id));
     }
 
     @PutMapping("/{id}")

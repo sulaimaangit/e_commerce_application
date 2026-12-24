@@ -3,7 +3,7 @@ import { unsavedChangesGuard } from './account/account-page.component';
 
 export const USER_ROUTES: Routes = [
   {
-    path: 'account',
+    path: 'account', title: 'Your account',
     canDeactivate: [unsavedChangesGuard],
     loadComponent: () =>
       import('./account/account-page.component').then((page) => page.AccountPageComponent),

@@ -19,7 +19,7 @@
       <a class="order surface" [routerLink]="['/orders', order.id]">
         <div>
           <strong>Order #{{ order.id }}</strong>
-          <span>{{ order.createdAt | date: 'mediumDate' }} · {{ order.status }}</span>
+          <span>{{ order.createdAt | date: 'mediumDate' }} · {{ statusTitle(order.status) }}</span>
         </div>
         <strong>{{ order.totalAmount | currency: 'INR' }}</strong>
       </a>

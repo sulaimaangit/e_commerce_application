@@ -71,6 +71,10 @@
           <strong>{{ product.price | currency: 'INR' }}</strong>
           <a class="button button-secondary" [routerLink]="['/admin/products', product.id, 'edit']"
             [attr.aria-label]="'Edit ' + product.name">Edit</a>
+          <button class="button button-secondary danger" type="button" [disabled]="deletingId() === product.id"
+            [attr.aria-label]="'Delete ' + product.name" (click)="remove(product)">
+            {{ deletingId() === product.id ? 'Deleting…' : 'Delete' }}
+          </button>
         </div>
       </article>
     }

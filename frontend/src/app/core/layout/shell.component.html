@@ -1,69 +1,81 @@
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="announce" role="note">
+  <div class="container announce-row">
+    <span class="hide-sm">Genuine components, priced in INR</span>
+    <span class="dot hide-sm" aria-hidden="true"></span>
+    <span>Pay by UPI, card, net banking or cash on delivery</span>
+    <span class="dot hide-sm" aria-hidden="true"></span>
+    <span class="hide-sm">Delivering across India</span>
+  </div>
+</div>
 <header class="site-header" (keydown.escape)="catalogOpen.set(false)">
   <div class="container header-row">
-    <a class="brand" routerLink="/" aria-label="RigForge home" (click)="closeMenus()"
-      ><span class="brand-mark">R</span><span>Rig<span class="brand-amp">Forge</span></span></a
-    >
-    <button
-      class="menu-toggle"
-      type="button"
-      (click)="menuOpen.update((v) => !v)"
-      [attr.aria-expanded]="menuOpen()"
-      aria-label="Toggle navigation"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-    </button>
-    <nav class="main-nav" [class.open]="menuOpen()" aria-label="Main navigation">
+    <a class="brand" routerLink="/" aria-label="RigForge home" (click)="closeMenus()"><app-logo /></a>
+
+    <app-search-box (searched)="closeMenus()" />
+
+    <div class="tools">
+      @if (auth.isAuthenticated()) {
+        <a class="tool" routerLink="/user/account" routerLinkActive="active" [attr.title]="auth.user()?.email">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>
+          <span class="tool-label">{{ firstName() }}</span>
+        </a>
+      } @else {
+        <a class="tool" routerLink="/auth/login">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>
+          <span class="tool-label">Sign in</span>
+        </a>
+      }
+      <a class="tool bag-link" routerLink="/cart" routerLinkActive="active" aria-label="Shopping cart">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 13H6L5 8Zm4 0a3 3 0 0 1 6 0" /></svg>
+        <span class="tool-label">Cart</span>
+        @if (cart.count() > 0) {
+          <span class="count-badge" aria-hidden="true">{{ cart.count() > 99 ? '99+' : cart.count() }}</span>
+          <span class="sr-only">, {{ cart.count() }} {{ cart.count() === 1 ? 'item' : 'items' }}</span>
+        }
+      </a>
+      <button class="menu-toggle" type="button" (click)="menuOpen.update((v) => !v)" [attr.aria-expanded]="menuOpen()" aria-label="Toggle navigation">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="nav-bar">
+    <nav class="container main-nav" [class.open]="menuOpen()" aria-label="Main navigation">
       @if (categories().length) {
-        <button
-          class="category-toggle"
-          type="button"
-          [attr.aria-expanded]="catalogOpen()"
-          aria-controls="category-menu"
-          (click)="catalogOpen.update((v) => !v)"
-        >
-          Shop by category <span aria-hidden="true">▾</span>
+        <button class="category-toggle" type="button" [attr.aria-expanded]="catalogOpen()" aria-controls="category-menu" (click)="catalogOpen.update((v) => !v)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+          Shop by category <span aria-hidden="true" class="caret">▾</span>
         </button>
       }
-      <a routerLink="/catalog" routerLinkActive="active" (click)="closeMenus()">All products</a>
-      <a routerLink="/cart" (click)="menuOpen.set(false)">Cart</a>
-      <a routerLink="/about" (click)="menuOpen.set(false)">About</a>
+      <a routerLink="/catalog" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" (click)="closeMenus()">All products</a>
+      @for (category of quickCategories(); track category.id) {
+        <a class="quick" routerLink="/catalog" [queryParams]="{ categoryId: category.id }" (click)="closeMenus()">{{ category.name }}</a>
+      }
+      <span class="spacer"></span>
       @if (auth.isAuthenticated()) {
-        <a routerLink="/user/account" class="account-link" (click)="menuOpen.set(false)" [attr.title]="auth.user()?.email">{{ firstName() }}</a>
+        <a routerLink="/orders" routerLinkActive="active" (click)="closeMenus()">My orders</a>
         @if (auth.isAdmin()) {
-          <a routerLink="/admin" (click)="menuOpen.set(false)">Admin</a>
+          <a class="admin-link" routerLink="/admin" routerLinkActive="active" (click)="closeMenus()">Admin</a>
         }
         <button class="nav-login" type="button" (click)="logout()">Sign out</button>
       } @else {
-        <a class="nav-login" routerLink="/auth/login" (click)="menuOpen.set(false)">Sign in</a>
+        <a routerLink="/auth/register" (click)="closeMenus()">Create account</a>
       }
-      <a class="bag-link" routerLink="/cart" aria-label="Shopping cart"
-        ><svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 8h14l-1 13H6L5 8Zm4 0a3 3 0 0 1 6 0" /></svg
-      ></a>
     </nav>
   </div>
+
   @if (catalogOpen() && categories().length) {
     <nav class="category-menu" id="category-menu" aria-label="Shop by category">
       <div class="container category-grid">
         @for (category of categories(); track category.id) {
           <div class="category-group">
-            <a
-              class="category-title"
-              routerLink="/catalog"
-              [queryParams]="{ categoryId: category.id }"
-              (click)="closeMenus()"
-              >{{ category.name }}</a
-            >
+            <a class="category-title" routerLink="/catalog" [queryParams]="{ categoryId: category.id }" (click)="closeMenus()">{{ category.name }}</a>
             @if (category.subcategories.length) {
               <ul>
                 @for (sub of category.subcategories; track sub.id) {
                   <li>
-                    <a
-                      routerLink="/catalog"
-                      [queryParams]="{ categoryId: category.id, subcategoryId: sub.id }"
-                      (click)="closeMenus()"
-                      >{{ sub.name }}</a
-                    >
+                    <a routerLink="/catalog" [queryParams]="{ categoryId: category.id, subcategoryId: sub.id }" (click)="closeMenus()">{{ sub.name }}</a>
                   </li>
                 }
               </ul>
@@ -75,14 +87,54 @@
   }
 </header>
 <app-email-verification-banner />
-<main><ng-content /></main>
+<main id="main" tabindex="-1"><ng-content /></main>
 <footer class="site-footer">
-  <div class="container footer-row">
-    <a class="brand" routerLink="/"
-      ><span class="brand-mark">R</span><span>Rig<span class="brand-amp">Forge</span></span></a
-    >
-    <p>PC components, peripherals and equipment for builders across India.</p>
-    <span>© 2026 RigForge</span>
+  <div class="container footer-grid">
+    <div class="footer-brand">
+      <a class="brand" routerLink="/" aria-label="RigForge home"><app-logo class="on-dark" /></a>
+      <p>PC components, peripherals and equipment for builders across India.</p>
+      <ul class="pay" aria-label="Payment methods we accept">
+        <li>UPI</li>
+        <li>Cards</li>
+        <li>Net banking</li>
+        <li>Cash on delivery</li>
+      </ul>
+    </div>
+    <nav aria-label="Shop">
+      <h2>Shop</h2>
+      <ul>
+        <li><a routerLink="/catalog">All products</a></li>
+        @for (category of footerCategories(); track category.id) {
+          <li><a routerLink="/catalog" [queryParams]="{ categoryId: category.id }">{{ category.name }}</a></li>
+        }
+      </ul>
+    </nav>
+    <nav aria-label="Your account">
+      <h2>Your account</h2>
+      <ul>
+        @if (auth.isAuthenticated()) {
+          <li><a routerLink="/user/account">Profile and addresses</a></li>
+          <li><a routerLink="/orders">Orders and tracking</a></li>
+        } @else {
+          <li><a routerLink="/auth/login">Sign in</a></li>
+          <li><a routerLink="/auth/register">Create an account</a></li>
+        }
+        <li><a routerLink="/cart">Cart</a></li>
+      </ul>
+    </nav>
+    <nav aria-label="Company">
+      <h2>RigForge</h2>
+      <ul>
+        <li><a routerLink="/about">About us</a></li>
+        <li><a routerLink="/contact">Contact us</a></li>
+        <li><a routerLink="/shipping">Shipping</a></li>
+        <li><a routerLink="/returns">Returns and refunds</a></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="container footer-base">
+    <span>© {{ year }} RigForge. All prices in Indian rupees.</span>
+    <span class="legal"><a routerLink="/privacy">Privacy</a> · <a routerLink="/terms">Terms</a></span>
   </div>
 </footer>
 <app-confirm-dialog />

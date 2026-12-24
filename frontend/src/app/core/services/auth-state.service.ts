@@ -1,6 +1,13 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { AuthResult } from '../models/api.models';
 
+/**
+ * Set while this browser has (or recently had) a session. The refresh token is an HttpOnly cookie the app
+ * cannot read, so this flag is how start-up knows whether restoring a session is worth a request; without
+ * it every anonymous visit would make a refresh call that fails with 401. It holds no token or user data.
+ */
+const SESSION_HINT_KEY = 'rigforge.session';
+
 @Injectable({ providedIn: 'root' })
 export class AuthState {
   private readonly userState = signal<{
@@ -35,6 +42,15 @@ export class AuthState {
       emailVerified: claims['emailVerified'] !== false,
     };
     this.userState.set(user);
+    writeHint(true);
+  }
+  /** Whether a session may exist in this browser and is worth restoring at start-up. */
+  hasSessionHint(): boolean {
+    try {
+      return localStorage.getItem(SESSION_HINT_KEY) === '1';
+    } catch {
+      return true; // storage blocked: fall back to always trying, as before
+    }
   }
   /** Keeps the signed-in user in step with an edited profile, so the header changes without a reload. */
   updateProfile(changes: { name?: string; email?: string }): void {
@@ -42,6 +58,7 @@ export class AuthState {
   }
   clear(): void {
     this.userState.set(null);
+    writeHint(false);
   }
   private readClaims(token: string): Record<string, unknown> {
     try {
@@ -50,5 +67,14 @@ export class AuthState {
     } catch {
       return {};
     }
+  }
+}
+
+function writeHint(present: boolean): void {
+  try {
+    if (present) localStorage.setItem(SESSION_HINT_KEY, '1');
+    else localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // storage unavailable (private mode, blocked): start-up then always tries to restore
   }
 }

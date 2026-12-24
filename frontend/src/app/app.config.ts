@@ -9,7 +9,9 @@ import {
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
 } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { TitleStrategy, provideRouter, withPreloading } from '@angular/router';
+import { SelectivePreloading } from './core/selective-preloading';
+import { SeoTitleStrategy } from './core/services/seo.service';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { catchError, of, tap } from 'rxjs';
 import { routes } from './app.routes';
@@ -26,15 +28,20 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZonelessChangeDetection(),
-    provideRouter(routes),
+    provideRouter(routes, withPreloading(SelectivePreloading)),
+    { provide: TitleStrategy, useClass: SeoTitleStrategy },
     provideAppInitializer(() => {
       const authService = inject(AuthService);
       const authState = inject(AuthState);
       const toast = inject(ToastService);
+      // Nobody has signed in from this browser: skip the refresh call that would only answer 401.
+      if (!authState.hasSessionHint()) return of(null);
       return authService.refresh().pipe(
         tap((result) => authState.setSession(result)),
         catchError((error: unknown) => {
           const status = errorStatus(error);
+          // The session behind the hint has expired or was revoked: forget it so later visits skip the call.
+          if (status === 401) authState.clear();
           if (status !== 401) {
             const message = errorMessage(error) ?? 'Unable to restore your session.';
             const traceId = errorTraceId(error);

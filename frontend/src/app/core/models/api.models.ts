@@ -18,6 +18,11 @@ export interface Product {
   brandId: number;
   categoryId: number;
   subcategoryId: number | null;
+  sku?: string;
+  /** Extra gallery images after imageUrl; only the single-product read includes them. */
+  images?: string[];
+  /** Specification rows; only the single-product read includes them. */
+  specs?: { label: string; value: string }[];
 }
 export interface Brand {
   id: number;
@@ -122,6 +127,8 @@ export interface Order {
   }[];
   createdAt: string;
   updatedAt: string;
+  /** Status history, oldest first. Only the single-order read includes it. */
+  timeline?: { status: string; at: string; note: string | null }[];
   /** CARD, UPI, NET_BANKING or CASH_ON_DELIVERY (UNKNOWN on legacy rows). */
   paymentMethod?: string | null;
   /** REQUIRES_PAYMENT, SUCCEEDED, FAILED, CANCELED or REFUNDED; null before payment is set up. */

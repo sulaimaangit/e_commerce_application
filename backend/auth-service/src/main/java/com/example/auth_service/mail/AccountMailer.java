@@ -14,7 +14,7 @@ public class AccountMailer {
     private final String baseUrl;
 
     public AccountMailer(MailDispatcher dispatcher,
-            @Value("${app.base-url:http://localhost:4200}") String baseUrl) {
+            @Value("${app.base-url:http://localhost:8000}") String baseUrl) {
         this.dispatcher = dispatcher;
         this.baseUrl = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
     }

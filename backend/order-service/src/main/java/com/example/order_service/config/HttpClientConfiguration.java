@@ -25,7 +25,7 @@ public class HttpClientConfiguration {
      */
     @Bean
     ProductCatalogClient productCatalogClient(RestClient.Builder restClientBuilder,
-            @Value("${app.catalog.base-url:http://localhost:8081}") String catalogBaseUrl) {
+            @Value("${app.catalog.base-url:http://localhost:8082}") String catalogBaseUrl) {
         RestClient client = restClientBuilder.clone().baseUrl(catalogBaseUrl).build();
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client)).build()
                 .createClient(ProductCatalogClient.class);

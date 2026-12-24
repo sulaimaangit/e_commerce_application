@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:8083}
+  port: ${SERVER_PORT:8081}
   tomcat:
     threads:
       max: 20
@@ -41,7 +41,7 @@ app:
     # Public OAuth client id (no secret is used). Empty disables Sign in with Google.
     client-id: ${GOOGLE_CLIENT_ID:}
   # Links in e-mails point here (the SPA). Set APP_BASE_URL to the public address of the site.
-  base-url: ${APP_BASE_URL:http://localhost:4200}
+  base-url: ${APP_BASE_URL:http://localhost:8000}
   mail:
     provider: ${MAIL_PROVIDER:smtp}            # smtp (default; Mailpit locally) or ses (Amazon SES)
     from: ${MAIL_FROM:RigForge <no-reply@rigforge.local>}

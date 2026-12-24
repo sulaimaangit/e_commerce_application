@@ -13,6 +13,7 @@ COPY --from=build --chown=spring:spring /workspace/extracted/spring-boot-loader/
 COPY --from=build --chown=spring:spring /workspace/extracted/snapshot-dependencies/ ./
 COPY --from=build --chown=spring:spring /workspace/extracted/application/ ./
 USER spring
-EXPOSE 8081
-HEALTHCHECK --interval=15s --timeout=5s --retries=10 --start-period=60s CMD wget -q --spider "http://127.0.0.1:${SERVER_PORT:-8080}/actuator/health" || exit 1
+ENV SERVER_PORT=8082
+EXPOSE 8082
+HEALTHCHECK --interval=15s --timeout=5s --retries=10 --start-period=60s CMD wget -q --spider "http://127.0.0.1:${SERVER_PORT}/actuator/health" || exit 1
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

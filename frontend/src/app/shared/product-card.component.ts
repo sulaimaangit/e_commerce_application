@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Product } from '../core/models/api.models';
+import { categoryIcon } from './category-icons';
 
 @Component({
   selector: 'app-product-card',
@@ -13,6 +14,7 @@ import { Product } from '../core/models/api.models';
 export class ProductCardComponent {
   readonly product = input.required<Product>();
   readonly priority = input(false);
-  readonly fallback =
-    'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 320"%3E%3Crect width="360" height="320" fill="%23e8ece3"/%3E%3C/svg%3E';
+  /** Set when the product's image URL fails to load, so the category placeholder shows instead. */
+  readonly imageFailed = signal(false);
+  readonly icon = computed(() => categoryIcon(this.product().category));
 }
