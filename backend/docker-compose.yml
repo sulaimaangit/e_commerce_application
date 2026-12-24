@@ -77,7 +77,7 @@ services:
 
   kafka:
     <<: *hardened
-    image: apache/kafka:4.2.2
+    image: apache/kafka:4.3.1
     mem_limit: 512m
     restart: unless-stopped
     logging: *json-logging
