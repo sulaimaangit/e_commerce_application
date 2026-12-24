@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
+    branches-ignore: ['dependabot/**']   # tested once, by their pull request
   pull_request:
+  workflow_dispatch:                     # by hand, and by merge-update below after it has merged something
 
 permissions:
   contents: read
@@ -52,3 +54,54 @@ jobs:
         if: hashFiles('frontend/package-lock.json') != ''
         run: npm run build
         working-directory: frontend
+
+  # Merges Dependabot's small library updates once the job above has passed. Left for a person to decide: major
+  # versions, Docker images (nothing here builds them), and GitHub Actions (a workflow may not change workflows).
+  # This job can write to the repository, so it never checks out or runs code from the pull request.
+  merge-update:
+    needs: build
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Read what is being updated
+        id: update
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Merge, then test main as it is now
+        if: >-
+          contains(fromJSON('["gradle", "npm_and_yarn"]'), steps.update.outputs.package-ecosystem) &&
+          contains(fromJSON('["version-update:semver-patch", "version-update:semver-minor"]'), steps.update.outputs.update-type)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # refused if anything was pushed to the pull request after the tests ran
+          gh pr merge "$PULL_REQUEST" --squash --match-head-commit "$TESTED_COMMIT"
+          # GitHub does not start workflows for a merge made by a workflow, so ask for the run
+          gh workflow run ci.yml --ref main
+
+  # Nobody is notified when a run that a workflow started fails, so leave an issue.
+  report-broken-main:
+    needs: build
+    if: failure() && github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >-
+          gh issue create --title "main fails its tests after an automatic library update"
+          --body "The update passed on its own but not together with the rest of main. Failed run: $RUN. To undo it, revert the latest Dependabot commit on main."

@@ -1,23 +1,50 @@
-# Weekly pull requests for outdated libraries and images. Security fixes arrive as soon as they are published once
-# "Dependabot security updates" is enabled in the repository settings.
+# Weekly pull requests for outdated libraries and images. CI merges the small library updates by itself once they pass
+# (job "merge-update" in workflows/ci.yml); everything else waits for a person. See README: "Library updates".
+#
+# cooldown: a version is proposed only after a week in public, when a broken or malicious release has usually been
+# noticed. Security updates ignore it. They need "Dependabot security updates" enabled in the repository settings.
 version: 2
 updates:
   - package-ecosystem: gradle
     directory: /backend
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    # The first matching group wins. Spring's minor versions change the most, so they get their own pull request and
+    # cannot hold up the rest when they need work.
     groups:
-      minor-and-patch: { update-types: [minor, patch] }
+      patch: { update-types: [patch] }
+      spring-minor: { patterns: ["org.springframework*"], update-types: [minor] }
+      minor: { update-types: [minor] }
+
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       minor-and-patch: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: typescript # Angular decides which major version it supports
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: docker
     directories: [/backend/auth-service, /backend/catalog-service, /backend/gateway-service, /backend/order-service, /frontend]
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    ignore:
+      - dependency-name: eclipse-temurin # moves together with the Java version the backend is built for
+        update-types: ["version-update:semver-major"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: docker-compose
     directory: /backend
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    ignore:
+      - dependency-name: postgres # a new major version cannot read the existing data files
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
