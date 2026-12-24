@@ -245,13 +245,28 @@ The Postman collection also contains requests for the account (profile, email, p
 | Cross-site request forgery | The refresh cookie is SameSite=Strict and needs a custom header; everything else uses a bearer token |
 | Hoarding and flooding | 50 products per order and cart, 100 of each, 10 open unpaid orders per customer (`ORDERS_MAX_OPEN_UNPAID`), 20 order requests a minute, and 50 requests a second per address at nginx |
 | Simultaneous changes | Orders and payments carry a version, so an edit cannot slip in while its payment arrives; the loser gets `409` |
-| Vulnerable libraries | CI runs `npm audit`; Dependabot (`.github/dependabot.yml`) proposes updates weekly |
+| Vulnerable libraries | CI runs `npm audit`; Dependabot proposes updates weekly and the small ones merge themselves once CI passes. See [Library updates](#library-updates) |
 
 Containers run without Linux capabilities (nginx keeps the four it needs) and cannot gain privileges. nginx logs request paths without their query, because links in emails carry single-use tokens.
 
 **Behind another proxy.** By default the storefront container believes nobody about the client's address. When a TLS proxy or load balancer is in front, set `TRUSTED_PROXIES` to its address or network (space separated) as the container sees it; for a proxy on the same machine that is the gateway address of the Docker network (`docker network inspect e-commerce_default`).
 
 **Known limits.** Registration says when an email is already registered. The limits are counted in memory, so they are per instance and reset on restart. The three databases share one login role.
+
+## Library updates
+
+Dependabot (`.github/dependabot.yml`) opens pull requests against `main` every week, and CI (`.github/workflows/ci.yml`) decides what happens to them:
+
+| Update | What happens |
+| --- | --- |
+| Backend and frontend libraries, patch and minor versions | Merged automatically once the build and all tests pass. `main` is then tested again; if that fails, an issue is opened |
+| Any update whose tests fail | Stays open for you |
+| Major versions, Docker images, GitHub Actions | Stay open for you, with the test result shown. CI does not build the Docker images, so build and start them locally before merging an image update |
+| Major versions of Java, Node, PostgreSQL and TypeScript | Not proposed: each needs planned work (a toolchain change, a database migration, support in Angular) |
+
+New versions are proposed only after they have been public for a week, because malicious or broken releases are usually noticed within days. Security updates skip that wait; they need "Dependabot security updates" switched on in the repository settings.
+
+`main` can therefore move without you. Before continuing on another branch, run `git pull origin main`. To pause the automation, delete the `merge-update` job.
 
 ## Useful URLs
 
