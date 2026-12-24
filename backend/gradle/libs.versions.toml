@@ -5,7 +5,7 @@ dependencyManagement = "1.1.7"
 jjwt = "0.12.7"
 awssdk = "2.61.4"
 springdoc = "3.0.2"
-lombok = "1.18.42"
+lombok = "1.18.48"
 testcontainers = "2.0.5"
 # Newer than the versions Spring Boot manages, for published security fixes. Drop each one when Boot catches up.
 kafka = "4.2.2"
