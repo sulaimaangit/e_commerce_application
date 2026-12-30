@@ -9,8 +9,13 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch replaces the run that is still testing the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  backend:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -23,9 +28,25 @@ jobs:
           java-version: '21'
           cache: gradle
 
+      # Results of earlier runs. Gradle takes a service's test result from here only if its code, its libraries and
+      # everything it depends on are unchanged. Separate from the cache above, which is not saved again until a
+      # build file changes.
+      - name: Restore earlier build results
+        uses: actions/cache@v6
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-results-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gradle-results-
+
       - name: Build and test backend
-        run: ./gradlew build --no-daemon
+        run: ./gradlew build --no-daemon --parallel --build-cache
         working-directory: backend
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
         if: hashFiles('frontend/package-lock.json') != ''
@@ -55,11 +76,11 @@ jobs:
         run: npm run build
         working-directory: frontend
 
-  # Merges Dependabot's small library updates once the job above has passed. Left for a person to decide: major
+  # Merges Dependabot's small library updates once the jobs above have passed. Left for a person to decide: major
   # versions, Docker images (nothing here builds them), and GitHub Actions (a workflow may not change workflows).
   # This job can write to the repository, so it never checks out or runs code from the pull request.
   merge-update:
-    needs: build
+    needs: [backend, frontend]
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
@@ -91,7 +112,7 @@ jobs:
 
   # Nobody is notified when a run that a workflow started fails, so leave an issue.
   report-broken-main:
-    needs: build
+    needs: [backend, frontend]
     if: failure() && github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     permissions:
