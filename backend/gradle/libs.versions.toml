@@ -1,5 +1,5 @@
 [versions]
-springBoot = "4.0.11"
+springBoot = "4.2.1"
 springCloud = "2025.1.6"
 dependencyManagement = "1.1.7"
 jjwt = "0.13.0"
